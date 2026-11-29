@@ -755,7 +755,7 @@ function initSection(k) {   // built once, the first time the item is opened
     const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.4/dist/verse-embedded.js';
     sc.onload = () => {
       try {
-        verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
+        verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.demo.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
         verseEmb.initialize();
         [1500, 4000, 8000].forEach(ms => setTimeout(styleVerse, ms));   // also on a timer, in case the load event came early
         const t0 = Date.now();
