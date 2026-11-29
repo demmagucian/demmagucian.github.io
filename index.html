@@ -151,16 +151,19 @@
   /* ===== Content panel: sits on the picture, exactly inside the image box; each item dissolves in and out (the slow dissolve) ===== */
   .panel { position: absolute; z-index: 3; left: 0; top: 0; width: 0; height: 0; overflow: hidden; pointer-events: none; }
   .sec { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: none;
-    -webkit-user-select: text; user-select: text; padding: calc(var(--m) * 1.5); color: var(--ink); text-shadow: var(--txt-glow);
+    -webkit-user-select: text; user-select: text; padding: calc(var(--m) * 1.5); color: var(--ink); text-shadow: var(--txt-glow);   /* reversed against the picture below (class rev) */
     font-size: var(--site-type); line-height: 1.55; letter-spacing: -.01em;
     opacity: 0; visibility: hidden; pointer-events: none;
     transition: opacity var(--dissolve, 2200ms) cubic-bezier(.4, 0, .2, 1), visibility 0s linear var(--dissolve, 2200ms); }
   .sec::-webkit-scrollbar { display: none; }
   .sec.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity var(--dissolve, 2200ms) cubic-bezier(.4, 0, .2, 1), visibility 0s; }
+  html.rev[data-theme="dark"] .sec { color: #1c1915; text-shadow: none; }    /* dark mode: the picture is the light one, so the text is dark */
+  html.rev[data-theme="light"] .sec { color: #f4f1ec; text-shadow: none; }   /* light mode: the picture is the dark one, so the text is light */
   .sec.flush { padding: 0; }
+  .sec > [verse-series-slug] { display: block; }
   .sec p { margin: 0 0 1em; }
-  .sec a { color: var(--ink); }
-  .sec-link { display: inline-block; margin-top: 1em; text-decoration: none; opacity: .8; }
+  .sec a { color: inherit; }
+  .sec-link { display: inline-block; margin: 1em calc(var(--m) * 1.5); text-decoration: none; opacity: .8; }
   .sec-soon { opacity: .6; }
   .sec-frame { display: block; width: 100%; height: 100%; border: 0; }
   .sec iframe { max-width: 100%; }
@@ -295,6 +298,7 @@ const CONFIG = {
     dark: 'darkbackimage.jpg',         // shown in dark mode
     light: 'lightbackimage.jpg'        // shown in light mode
   },
+  reverseOnPicture: true,              // text and the Verse embed are the REVERSE of the page mode, because the picture is: dark mode shows the light picture, light mode the dark one
   dissolveMs: 2200,                    // how long an item takes to dissolve in and out
   sections: {                          // what each menu item shows, inside the picture
     portraits: { kind: 'verse', slug: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
@@ -647,7 +651,7 @@ async function switchTheme(pref) {
   const next = resolveLight(pref); themePref = pref;
   if (next === isLight) { applyTheme(); return; }
   themeBusy = true; footLock = true;
-  const root = document.documentElement, apply = () => { applyTheme(); usePicture(); };
+  const root = document.documentElement, apply = () => { applyTheme(); usePicture(); styleVerse(); };
   if (next) await wait(loadRoomPhoto(), 4000);
   themeBtn.classList.remove('wait');
   if (reduceQ.matches) apply();
@@ -730,16 +734,38 @@ function setBox() {
 }
 
 /* ===== Sections: an item fades the home to black (white); coming back, everything is laid out while the home is still invisible and the fade-in starts on a clean frame ===== */
+let verseEmb = null;
+function styleVerse() {   // Verse is dark by default. It is turned light (and its pictures turned back) when the mode needs it
+  if (!verseEmb) return;
+  const light = CONFIG.reverseOnPicture ? !isLight : isLight;
+  const css = light
+    ? 'html { filter: invert(1) hue-rotate(180deg) !important; } img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }'
+    : 'html { filter: none !important; } img, video, canvas, picture { filter: none !important; }';
+  try { verseEmb.applyStyles(css); } catch (e) { dbg('verse styles: ' + e); }
+}
 const secEls = {}, secReady = {};
 ['portraits', 'writing', 'process', 'me'].forEach(k => { const d = document.createElement('section'); d.className = 'sec'; d.dataset.sec = k; d.inert = true; document.getElementById('panel').appendChild(d); secEls[k] = d; });
 function initSection(k) {   // built once, the first time the item is opened
   if (secReady[k]) return; secReady[k] = true;
   const S = CONFIG.sections[k] || {}, el = secEls[k];
   if (S.kind === 'verse') {
+    el.classList.add('flush');   // no margin: the embed fills the picture box exactly
     const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug); el.appendChild(d);
     if (S.link) { const a = document.createElement('a'); a.className = 'sec-link'; a.href = S.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open on Verse \u2197'; el.appendChild(a); }
     const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.4/dist/verse-embedded.js';
-    sc.onload = () => { try { new VerseEmbed({ baseUrl: 'https://iframe.demo.verse.works' }).initialize(); } catch (e) { dbg('verse: ' + e); } };
+    sc.onload = () => {
+      try {
+        verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
+        verseEmb.initialize();
+        [1500, 4000, 8000].forEach(ms => setTimeout(styleVerse, ms));   // also on a timer, in case the load event came early
+        const t0 = Date.now();
+        (function waitFrame() {   // once the iframe exists and has loaded, its colours are set to match the mode
+          const f = el.querySelector('iframe');
+          if (f) f.addEventListener('load', () => { styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); });
+          else if (Date.now() - t0 < 10000) setTimeout(waitFrame, 200);
+        })();
+      } catch (e) { dbg('verse: ' + e); }
+    };
     sc.onerror = () => dbg('verse script failed to load');
     document.head.appendChild(sc);
   } else if (S.kind === 'iframe' && S.url) {
@@ -919,6 +945,7 @@ async function boot() {
   requestAnimationFrame(pulseTick);
   const root = document.documentElement;
   try {
+    if (CONFIG.reverseOnPicture) root.classList.add('rev');
     root.style.setProperty('--dissolve', CONFIG.dissolveMs + 'ms');
     root.style.setProperty('--ambilight-rgb', CONFIG.haloColor); root.style.setProperty('--halo-k', CONFIG.haloStrength);
     root.style.setProperty('--room-depth', CONFIG.darkRoomDepth);
