@@ -38,7 +38,6 @@
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   .stage { position: fixed; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
     background: #000; touch-action: none; overscroll-behavior: none; transition: opacity .9s ease; }
-  .stage.section-mode { opacity: 0; pointer-events: none; }   /* an item is selected: the home scene fades to black (white in light mode) and comes back with "home" */
   canvas { display: block; height: auto; background: transparent; touch-action: none; outline: none; box-shadow: none; }
   .stage canvas.reflection { position: absolute; z-index: 0; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; opacity: 1; image-rendering: auto; }
   .fgrp { position: absolute; inset: 0; z-index: 0; pointer-events: none; mix-blend-mode: screen; }
@@ -149,6 +148,23 @@
     .social-links .x-mark { width: 12px; height: 12px; }
   }
 
+  /* ===== Content panel: sits on the picture, exactly inside the image box; each item dissolves in and out (the slow dissolve) ===== */
+  .panel { position: absolute; z-index: 3; left: 0; top: 0; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+  .sec { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    -webkit-user-select: text; user-select: text; padding: calc(var(--m) * 1.5); color: var(--ink); text-shadow: var(--txt-glow);
+    font-size: var(--site-type); line-height: 1.55; letter-spacing: -.01em;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity var(--dissolve, 2200ms) cubic-bezier(.4, 0, .2, 1), visibility 0s linear var(--dissolve, 2200ms); }
+  .sec::-webkit-scrollbar { display: none; }
+  .sec.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity var(--dissolve, 2200ms) cubic-bezier(.4, 0, .2, 1), visibility 0s; }
+  .sec.flush { padding: 0; }
+  .sec p { margin: 0 0 1em; }
+  .sec a { color: var(--ink); }
+  .sec-link { display: inline-block; margin-top: 1em; text-decoration: none; opacity: .8; }
+  .sec-soon { opacity: .6; }
+  .sec-frame { display: block; width: 100%; height: 100%; border: 0; }
+  .sec iframe { max-width: 100%; }
+
   /* Footer geometry on WHOLE DEVICE PIXELS (--px = one device pixel, set by the script). On fractional screens (125% zoom, many Chrome windows) the icons sat on fractions of a pixel, and the snapshot Chrome takes during the theme switch is drawn on whole pixels, so an icon (the X most visibly) jumped when the snapshot was replaced by the live page. */
   @supports (width: round(1px, 1px)) {
     .site-header, .site-footer { height: round(var(--header-h), var(--px)); }   /* the box itself starts and ends on a whole device pixel */
@@ -233,7 +249,7 @@
 <body>
 <div id="loader" role="status" aria-live="polite"><div class="ld"><span>loading…</span></div></div>
 
-<div class="stage" id="home"><canvas class="reflection" id="reflection" aria-hidden="true"></canvas><canvas id="c" role="img" aria-label="Artwork"></canvas></div>
+<div class="stage" id="home"><canvas class="reflection" id="reflection" aria-hidden="true"></canvas><canvas id="c" role="img" aria-label="Artwork"></canvas><div class="panel" id="panel"></div></div>
 
 <header class="site-header">
   <a class="site-name" href="#home" id="homeLink" aria-label="Demma Guciàn"><span class="nl">D<span class="nr">emma&nbsp;</span></span><span class="nl">G<span class="nr">uciàn</span></span></a>
@@ -279,6 +295,14 @@ const CONFIG = {
     dark: 'darkbackimage.jpg',         // shown in dark mode
     light: 'lightbackimage.jpg'        // shown in light mode
   },
+  dissolveMs: 2200,                    // how long an item takes to dissolve in and out
+  sections: {                          // what each menu item shows, inside the picture
+    portraits: { kind: 'verse', slug: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
+                 link: 'https://verse.works/series/study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian' },   // Verse Frame: only works once Verse has allowlisted your domain
+    writing:   { kind: 'html', html: '' },     // paste the Substack post embed code(s) here (post > Share > More > Embed)
+    process:   { kind: 'iframe', url: '' },    // the address of the embed for Studio (Spline, Figma, CodePen ...)
+    me:        { kind: 'html', html: '' }      // your text, as simple HTML: <p>...</p>
+  },
   v: 1,                                // change this number when you upload new images: Safari keeps old copies
   focus: [.5, .5],                     // which part stays visible if an image is not exactly the proportions of the page
   haloColor: '200, 190, 175',          // glow colour (R, G, B)
@@ -299,6 +323,7 @@ const reflCanvas = document.getElementById('reflection'), reflCtx = reflCanvas.g
 const reflMid = mk(), reflMidCtx = reflMid.getContext('2d');
 
 /* ===== Reflection: sharp and bright under the image, blurrier and darker further down ===== */
+const RIGHT_TRIM = 0;   // css px taken off the RIGHT side of the reflection body (0 = none)
 const REFL_W = 320, REFL_HEIGHT = .6, REFL_HEIGHT_P = .60, REFL_SPACING = 0, REFL_GAP = 0, REFL_PAD = .06;
 const reflSmall = mk();
 const reflLv = Array.from({ length: 6 }, mk), REFL_KX = [.5, .55, .6, .62, .65], REFL_KY = [.35, .45, .5, .55, .6];
@@ -416,13 +441,14 @@ function vnoise(x, y) {
   const a = vh(x0, y0), b = vh(x0 + 1, y0), c = vh(x0, y0 + 1), d = vh(x0 + 1, y0 + 1);
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
-const reflMask = mk(); let reflMaskKey = '';
+const reflMask = mk(); let reflMaskKey = '', reflTrim = 0;   // reflTrim: the reflection body is pulled in by this much (canvas px) on its right side
+const maskKey = (rw, rh, padT) => rw + 'x' + rh + 'x' + padT + (isLight ? 'L' : 'D') + reflTrim.toFixed(3);
 function buildReflMask(rw, rh, padT) {
   reflMask.width = rw; reflMask.height = rh;
   const c = reflMask.getContext('2d'), id = c.createImageData(rw, rh), d = id.data, iw = rw - 2 * padT;
   for (let y = 0; y < rh; y++) {
     const t = y / rh, f = Math.max(1.2, iw * (.008 + .3 * t * t));
-    const sh = reflN(y * 2) * rw * (.0015 + .005 * t) * (isLight ? EDGE_L : 1), xa = padT + sh, xb = rw - padT + sh;
+    const sh = reflN(y * 2) * rw * (.0015 + .005 * t) * (isLight ? EDGE_L : 1), xa = padT + sh, xb = rw - padT + sh - reflTrim;
     for (let x = 0; x < rw; x++) {
       const u = Math.min(1, Math.max(0, Math.min(x + .5 - xa, xb - x - .5) / f + .5));
       const v = .45 * vnoise(x * .03, y * .45) + .25 * vnoise(x * .08, y * .16) + .3 * vnoise(x * .45, y * .9), tex = 1 - (isLight ? TEX_L[0] + TEX_L[1] * t : .12 + .45 * t) * (1 - v) * 1.6;
@@ -430,7 +456,7 @@ function buildReflMask(rw, rh, padT) {
     }
   }
   c.putImageData(id, 0, 0);
-  reflMaskKey = rw + 'x' + rh + 'x' + padT + (isLight ? 'L' : 'D');
+  reflMaskKey = maskKey(rw, rh, padT);
 }
 function updateReflection(sr, ir, src = cv) {
   const h = Math.round(ir.height * (sr.height > sr.width ? REFL_HEIGHT_P : REFL_HEIGHT));
@@ -483,13 +509,14 @@ function updateReflection(sr, ir, src = cv) {
   let g = reflCtx.createLinearGradient(0, 0, 0, rh);
   for (let k = 0; k <= 16; k++) { const tt = k / 16; g.addColorStop(tt, `rgba(0,0,0,${(Math.exp(-(isLight ? FALL_L : 1.35) * tt) * (1 - Math.pow(tt, isLight ? END_L : 2))).toFixed(3)})`); }
   reflCtx.fillStyle = g; reflCtx.fillRect(0, 0, rw, rh);
-  if (reflMaskKey !== rw + 'x' + rh + 'x' + padT + (isLight ? 'L' : 'D')) buildReflMask(rw, rh, padT);
+  reflTrim = RIGHT_TRIM * rw / W;   // RIGHT_TRIM css px
+  if (reflMaskKey !== maskKey(rw, rh, padT)) buildReflMask(rw, rh, padT);
   reflCtx.drawImage(reflMask, 0, 0);
   reflCtx.globalCompositeOperation = 'source-over';
 }
 
 /* ===== State ===== */
-let aspect = 3 / 4, W = 0, H = 0, isLight = false, homeVisible = true, homeHideTimer = 0, revealed = false, currentSection = null;
+let aspect = 3 / 4, W = 0, H = 0, isLight = false, homeVisible = true, revealed = false, currentSection = null;
 let cur = null;                                   // the picture on screen: { im, k }
 const skirtOp = k => SKIRT_OPACITY * (isLight ? 1 : .2 + .8 * k);
 const wait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
@@ -599,7 +626,12 @@ function layoutFX() {   // room, reflection, skirt
   updateReflection(sr, imgBox());
   skirtGroup.style.opacity = skirtOp(cur ? cur.k : .5);
 }
-function layoutImage() { setBox(); size(); paint(); layoutFX(); }
+function layoutPanel() {   // the content panel is exactly the image box
+  const sr = homeEl.getBoundingClientRect(), ir = imgBox(), p = document.getElementById('panel');
+  if (!ir.width) return;
+  p.style.left = Math.round(ir.left - sr.left) + 'px'; p.style.top = Math.round(ir.top - sr.top) + 'px'; p.style.width = ir.width + 'px'; p.style.height = ir.height + 'px';
+}
+function layoutImage() { setBox(); size(); paint(); layoutFX(); layoutPanel(); }
 function showMode() {   // puts the current picture on screen
   if (cur) aspect = cur.im.width / cur.im.height;
   layoutImage();
@@ -637,7 +669,7 @@ themeQ.addEventListener('change', () => { if (themePref === 'auto') switchTheme(
 cv.addEventListener('contextmenu', e => e.preventDefault());
 ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
 let lastEnd = 0;
-document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastEnd < 350 && !e.target.closest('nav, .menu-btn')) e.preventDefault(); lastEnd = n; }, { passive: false });
+document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastEnd < 350 && !e.target.closest('nav, .menu-btn, .sec')) e.preventDefault(); lastEnd = n; }, { passive: false });
 document.addEventListener('dblclick', e => e.preventDefault());
 
 let footShift = 0, footLock = false;   // px the footer is moved down (see setBox)
@@ -698,16 +730,30 @@ function setBox() {
 }
 
 /* ===== Sections: an item fades the home to black (white); coming back, everything is laid out while the home is still invisible and the fade-in starts on a clean frame ===== */
-function showSection(section) {
-  const active = !!section, was = currentSection; currentSection = section;
-  clearTimeout(homeHideTimer);
-  if (active) {
-    homeEl.classList.add('section-mode');
-    if (homeVisible) homeHideTimer = setTimeout(() => { homeVisible = false; layoutFX(); }, 1000);   // after the fade-out
-  } else if (was) {
-    homeVisible = true; layoutFX();
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (!currentSection) homeEl.classList.remove('section-mode'); }));
-  } else homeEl.classList.remove('section-mode');
+const secEls = {}, secReady = {};
+['portraits', 'writing', 'process', 'me'].forEach(k => { const d = document.createElement('section'); d.className = 'sec'; d.dataset.sec = k; d.inert = true; document.getElementById('panel').appendChild(d); secEls[k] = d; });
+function initSection(k) {   // built once, the first time the item is opened
+  if (secReady[k]) return; secReady[k] = true;
+  const S = CONFIG.sections[k] || {}, el = secEls[k];
+  if (S.kind === 'verse') {
+    const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug); el.appendChild(d);
+    if (S.link) { const a = document.createElement('a'); a.className = 'sec-link'; a.href = S.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open on Verse \u2197'; el.appendChild(a); }
+    const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.4/dist/verse-embedded.js';
+    sc.onload = () => { try { new VerseEmbed({ baseUrl: 'https://iframe.demo.verse.works' }).initialize(); } catch (e) { dbg('verse: ' + e); } };
+    sc.onerror = () => dbg('verse script failed to load');
+    document.head.appendChild(sc);
+  } else if (S.kind === 'iframe' && S.url) {
+    el.classList.add('flush');
+    const f = document.createElement('iframe'); f.className = 'sec-frame'; f.src = S.url; f.title = k; f.loading = 'lazy'; f.allow = 'fullscreen'; el.appendChild(f);
+  } else if (S.html) {
+    el.innerHTML = S.html;   // the config is yours: trusted
+    el.querySelectorAll('script').forEach(o => { const n = document.createElement('script'); [...o.attributes].forEach(at => n.setAttribute(at.name, at.value)); n.text = o.text; o.replaceWith(n); });   // scripts inside innerHTML do not run, so they are re-created (Substack embeds need this)
+  } else { const p = document.createElement('p'); p.className = 'sec-soon'; p.textContent = 'Coming soon'; el.appendChild(p); }
+}
+function showSection(section) {   // the picture, room and reflection never change: only the content dissolves in and out
+  currentSection = section;
+  if (section) initSection(section);
+  for (const k in secEls) { const on = k === section; secEls[k].classList.toggle('on', on); secEls[k].inert = !on; }
   document.querySelectorAll('.main-nav a').forEach(a => {
     if (a.dataset.section === section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -873,6 +919,7 @@ async function boot() {
   requestAnimationFrame(pulseTick);
   const root = document.documentElement;
   try {
+    root.style.setProperty('--dissolve', CONFIG.dissolveMs + 'ms');
     root.style.setProperty('--ambilight-rgb', CONFIG.haloColor); root.style.setProperty('--halo-k', CONFIG.haloStrength);
     root.style.setProperty('--room-depth', CONFIG.darkRoomDepth);
     root.style.setProperty('--floor-light', CONFIG.darkFloorLight); root.style.setProperty('--floor-blur', CONFIG.darkFloorBlur + 'px'); root.style.setProperty('--floor-contrast', CONFIG.darkFloorContrast);
