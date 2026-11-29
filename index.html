@@ -741,7 +741,8 @@ function styleVerse() {   // Verse is dark by default. It is turned light (and i
   const css = light
     ? 'html { filter: invert(1) hue-rotate(180deg) !important; } img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }'
     : 'html { filter: none !important; } img, video, canvas, picture { filter: none !important; }';
-  try { verseEmb.applyStyles(css); } catch (e) { dbg('verse styles: ' + e); }
+  if (typeof verseEmb.applyStyles !== 'function') { dbg('verse: this version has no applyStyles'); return; }
+  try { verseEmb.applyStyles(css); dbg('verse styles applied: ' + (light ? 'light' : 'dark')); } catch (e) { dbg('verse styles: ' + e); }
 }
 const secEls = {}, secReady = {};
 ['portraits', 'writing', 'process', 'me'].forEach(k => { const d = document.createElement('section'); d.className = 'sec'; d.dataset.sec = k; d.inert = true; document.getElementById('panel').appendChild(d); secEls[k] = d; });
@@ -752,10 +753,10 @@ function initSection(k) {   // built once, the first time the item is opened
     el.classList.add('flush');   // no margin: the embed fills the picture box exactly
     const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug); el.appendChild(d);
     if (S.link) { const a = document.createElement('a'); a.className = 'sec-link'; a.href = S.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open on Verse \u2197'; el.appendChild(a); }
-    const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.4/dist/verse-embedded.js';
+    const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.5/dist/verse-embedded.js';
     sc.onload = () => {
       try {
-        verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.demo.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
+        verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
         verseEmb.initialize();
         [1500, 4000, 8000].forEach(ms => setTimeout(styleVerse, ms));   // also on a timer, in case the load event came early
         const t0 = Date.now();
