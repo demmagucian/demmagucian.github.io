@@ -299,7 +299,7 @@ const CONFIG = {
     light: 'lightbackimage.jpg'        // shown in light mode
   },
   verseTheme: 'frame',                 // how the Verse embed changes colour: 'frame' = the page inverts the whole embed (always works, but the artwork thumbnails inside it show as negatives) | 'styles' = Verse is asked to restyle itself (keeps the artworks right, but depends on Verse accepting it)
-  verseFollowsSystem: true,            // true = Verse paints itself dark or light following the device's own setting (it looks that way: dark on the iPad, white on a light-mode phone), so the page corrects for that. false = Verse is always dark
+  verseBase: 'dark',                   // the tone Verse paints itself in, which the page then corrects: 'dark' (the page also asks Verse to stay dark) | 'light' | 'system' (follows the device). If the embed shows the wrong tone on some device, try the other value
   reverseOnPicture: true,              // text and the Verse embed are the REVERSE of the page mode, because the picture is: dark mode shows the light picture, light mode the dark one
   dissolveMs: 2200,                    // how long an item takes to dissolve in and out
   sections: {                          // what each menu item shows, inside the picture
@@ -739,11 +739,14 @@ function setBox() {
 let verseEmb = null;
 function styleVerse() {   // Verse is dark by default. It is turned light when the mode needs it
   const wantLight = CONFIG.reverseOnPicture ? !isLight : isLight;          // the tone the embed should have
-  const baseLight = CONFIG.verseFollowsSystem && themeQ.matches;           // the tone Verse paints by itself
+  const baseLight = CONFIG.verseBase === 'light' || (CONFIG.verseBase === 'system' && themeQ.matches);   // the tone Verse paints by itself
   const light = wantLight !== baseLight;                                   // so: invert only when the two differ
   dbg(`verse: device ${themeQ.matches ? 'light' : 'dark'}, page ${isLight ? 'light' : 'dark'}, embed should be ${wantLight ? 'light' : 'dark'}, invert ${light ? 'ON' : 'off'}, frames ${secEls.portraits.querySelectorAll('iframe').length}`);
   if (CONFIG.verseTheme === 'frame') {   // the page itself inverts the frame: no help from Verse needed
-    secEls.portraits.querySelectorAll('iframe').forEach(f => { f.style.filter = light ? 'invert(1) hue-rotate(180deg)' : 'none'; });
+    secEls.portraits.querySelectorAll('iframe').forEach(f => {
+      if (CONFIG.verseBase !== 'system') f.style.colorScheme = CONFIG.verseBase;   // some browsers (Chrome and Firefox on Android) let the frame follow the PAGE's colour scheme: this pins it, so Verse always starts from the same tone
+      f.style.filter = light ? 'invert(1) hue-rotate(180deg)' : 'none';
+    });
     return;
   }
   if (!verseEmb) return;
