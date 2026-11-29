@@ -30,6 +30,7 @@
     --header-h: calc(env(safe-area-inset-top, 0px) + var(--m) + var(--row-h) + var(--m));
     --ico-stroke: 1.84;
     --ico-op: .9;
+    --px: 1px;   /* one device pixel (set by the script) */
   }
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; background: #000; color: var(--ink);
@@ -146,6 +147,26 @@
     .theme-btn svg { width: 14.4px; height: 14.4px; }
     .social-links svg { width: 14.4px; height: 14.4px; }
     .social-links .x-mark { width: 12px; height: 12px; }
+  }
+
+  /* Footer geometry on WHOLE DEVICE PIXELS (--px = one device pixel, set by the script). On fractional screens (125% zoom, many Chrome windows) the icons sat on fractions of a pixel, and the snapshot Chrome takes during the theme switch is drawn on whole pixels, so an icon (the X most visibly) jumped when the snapshot was replaced by the live page. */
+  @supports (width: round(1px, 1px)) {
+    .site-header, .site-footer { height: round(var(--header-h), var(--px)); }   /* the box itself starts and ends on a whole device pixel */
+    .site-footer { padding: 0 round(var(--m), var(--px)) round(var(--edge-b), var(--px)); }
+    .social-links { gap: round(10px, var(--px)); }
+    .social-links > div, .theme-row { gap: round(3px, var(--px)); height: round(14px, var(--px)); }
+    .social-links a, .theme-btn { width: round(14px, var(--px)); height: round(14px, var(--px)); }
+    .theme-btn svg, .social-links svg { width: round(12px, var(--px)); height: round(12px, var(--px)); }
+    .social-links .x-mark { width: round(10px, var(--px)); height: round(10px, var(--px)); }
+    @media (max-width: 700px) { .social-links { gap: round(7px, var(--px)); } }
+    @media (min-width: 701px) {
+      .social-links { gap: round(12px, var(--px)); }
+      .social-links > div { gap: round(3.6px, var(--px)); height: round(16.8px, var(--px)); }
+      .theme-row { height: round(16.8px, var(--px)); }
+      .social-links a, .theme-btn { width: round(16.8px, var(--px)); height: round(16.8px, var(--px)); }
+      .theme-btn svg, .social-links svg { width: round(14.4px, var(--px)); height: round(14.4px, var(--px)); }
+      .social-links .x-mark { width: round(12px, var(--px)); height: round(12px, var(--px)); }
+    }
   }
 
   /* ===== The theme switch is a real light: the ROOM is one layer that follows the lamp; header and footer only change colour ===== */
@@ -268,6 +289,8 @@ const CONFIG = {
   darkRoomDepth: .06                   // how much of the light room shows in dark mode, 0 to 1
 };
 
+const setPx = () => document.documentElement.style.setProperty('--px', (1 / (window.devicePixelRatio || 1)) + 'px');
+setPx(); addEventListener('resize', setPx);
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const mk = () => document.createElement('canvas');
 /* ===== Footprint of the home image ===== */
@@ -398,8 +421,8 @@ function buildReflMask(rw, rh, padT) {
   reflMask.width = rw; reflMask.height = rh;
   const c = reflMask.getContext('2d'), id = c.createImageData(rw, rh), d = id.data, iw = rw - 2 * padT;
   for (let y = 0; y < rh; y++) {
-    const t = y / rh, f = Math.max(.6, iw * (.0025 + .3 * t * t));   // crisp at the foot of the image, softer with depth
-    const sh = reflN(y * 2) * rw * (.0015 + .005 * t) * (isLight ? EDGE_L : 1) * Math.min(1, t * 6), inset = (f / 2 + .5) * Math.max(0, 1 - t * 6), xa = padT + inset + sh, xb = rw - padT - inset + sh;   // at the foot the soft edge is pulled inside the image line (nothing sticks out); with depth it is centered on the line again
+    const t = y / rh, f = Math.max(1.2, iw * (.008 + .3 * t * t));
+    const sh = reflN(y * 2) * rw * (.0015 + .005 * t) * (isLight ? EDGE_L : 1), xa = padT + sh, xb = rw - padT + sh;
     for (let x = 0; x < rw; x++) {
       const u = Math.min(1, Math.max(0, Math.min(x + .5 - xa, xb - x - .5) / f + .5));
       const v = .45 * vnoise(x * .03, y * .45) + .25 * vnoise(x * .08, y * .16) + .3 * vnoise(x * .45, y * .9), tex = 1 - (isLight ? TEX_L[0] + TEX_L[1] * t : .12 + .45 * t) * (1 - v) * 1.6;
@@ -423,9 +446,9 @@ function updateReflection(sr, ir, src = cv) {
   reflCanvas.style.width = W + 'px'; reflCanvas.style.height = h + 'px';
   reflCanvas.style.transform = 'none';
   updateSkirt(sr, ir, h, src);
-  const rw = REFL_W, rh = Math.max(2, Math.round(rw * h / W)), padT = rw * padPx / W;   // exact, not rounded: a rounded margin made the body wider than the image on one side
+  const rw = REFL_W, rh = Math.max(2, Math.round(rw * h / W)), padT = Math.round(rw * padPx / W);
   if (reflCanvas.width !== rw || reflCanvas.height !== rh) { reflCanvas.width = rw; reflCanvas.height = rh; }
-  const mw = rw * 2, mh = rh * 2, x0 = padT * 2, sw = mw - 2 * x0, xi = Math.max(1, Math.round(x0));
+  const mw = rw * 2, mh = rh * 2, x0 = padT * 2, sw = mw - 2 * x0;
   if (reflMid.width !== mw || reflMid.height !== mh) { reflMid.width = mw; reflMid.height = mh; }
   const frac = Math.min(1, h / ir.height);
   reflMidCtx.save();
@@ -434,8 +457,8 @@ function updateReflection(sr, ir, src = cv) {
   reflMidCtx.drawImage(src, 0, src.height * (1 - frac), src.width, src.height * frac, x0, 0, sw, mh);
   reflMidCtx.restore();
   if (x0 > 0) {
-    reflMidCtx.drawImage(reflMid, xi, 0, 1, mh, 0, 0, xi, mh);
-    reflMidCtx.drawImage(reflMid, mw - xi - 1, 0, 1, mh, mw - xi, 0, xi, mh);
+    reflMidCtx.drawImage(reflMid, x0, 0, 1, mh, 0, 0, x0, mh);
+    reflMidCtx.drawImage(reflMid, x0 + sw - 1, 0, 1, mh, x0 + sw, 0, x0, mh);
   }
   if (reflDist.width !== mw || reflDist.height !== mh) { reflDist.width = mw; reflDist.height = mh; }
   const dcx = reflDist.getContext('2d');
@@ -638,7 +661,7 @@ function setBox() {
     const Tabs = Math.max(line1.bottom, btn.bottom) + g;
     const iconsTop0 = Math.min(...rows.map(r => r.top)) - fs;
     const shiftMax = document.getElementById('footRoom').offsetHeight;
-    const shift = Math.round(Math.min(shiftMax, Math.max(0, (pageBottom - iconsTop0 + g) - (Tabs - pageTop))));
+    const dpr = window.devicePixelRatio || 1, shift = Math.round(Math.min(shiftMax, Math.max(0, (pageBottom - iconsTop0 + g) - (Tabs - pageTop))) * dpr) / dpr;   // whole device pixels
     const Babs = iconsTop0 + shift - g;
     const A = Babs - Tabs, fb = pageBottom - Babs;
     let bandH;
