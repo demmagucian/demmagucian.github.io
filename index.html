@@ -741,6 +741,7 @@ function styleVerse() {   // Verse is dark by default. It is turned light when t
   const wantLight = CONFIG.reverseOnPicture ? !isLight : isLight;          // the tone the embed should have
   const baseLight = CONFIG.verseFollowsSystem && themeQ.matches;           // the tone Verse paints by itself
   const light = wantLight !== baseLight;                                   // so: invert only when the two differ
+  dbg(`verse: device ${themeQ.matches ? 'light' : 'dark'}, page ${isLight ? 'light' : 'dark'}, embed should be ${wantLight ? 'light' : 'dark'}, invert ${light ? 'ON' : 'off'}, frames ${secEls.portraits.querySelectorAll('iframe').length}`);
   if (CONFIG.verseTheme === 'frame') {   // the page itself inverts the frame: no help from Verse needed
     secEls.portraits.querySelectorAll('iframe').forEach(f => { f.style.filter = light ? 'invert(1) hue-rotate(180deg)' : 'none'; });
     return;
@@ -770,12 +771,13 @@ function initSection(k) {   // built once, the first time the item is opened
         const t0 = Date.now();
         (function waitFrame() {   // once the iframe exists and has loaded, its colours are set to match the mode
           const f = el.querySelector('iframe');
-          if (f) { styleVerse(); f.addEventListener('load', () => { styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); }); }
+          if (f) { styleVerse(); f.addEventListener('load', () => { dbg('verse frame loaded: ' + f.getBoundingClientRect().width + 'x' + f.getBoundingClientRect().height); styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); }); }
           else if (Date.now() - t0 < 10000) setTimeout(waitFrame, 200);
         })();
       } catch (e) { dbg('verse: ' + e); }
     };
     sc.onerror = () => dbg('verse script failed to load');
+    sc.addEventListener('load', () => dbg('verse script loaded'));
     document.head.appendChild(sc);
   } else if (S.kind === 'iframe' && S.url) {
     el.classList.add('flush');
