@@ -298,6 +298,7 @@ const CONFIG = {
     dark: 'darkbackimage.jpg',         // shown in dark mode
     light: 'lightbackimage.jpg'        // shown in light mode
   },
+  verseTheme: 'frame',                 // how the Verse embed changes colour: 'frame' = the page inverts the whole embed (always works, but the artwork thumbnails inside it show as negatives) | 'styles' = Verse is asked to restyle itself (keeps the artworks right, but depends on Verse accepting it)
   reverseOnPicture: true,              // text and the Verse embed are the REVERSE of the page mode, because the picture is: dark mode shows the light picture, light mode the dark one
   dissolveMs: 2200,                    // how long an item takes to dissolve in and out
   sections: {                          // what each menu item shows, inside the picture
@@ -735,9 +736,13 @@ function setBox() {
 
 /* ===== Sections: an item fades the home to black (white); coming back, everything is laid out while the home is still invisible and the fade-in starts on a clean frame ===== */
 let verseEmb = null;
-function styleVerse() {   // Verse is dark by default. It is turned light (and its pictures turned back) when the mode needs it
-  if (!verseEmb) return;
+function styleVerse() {   // Verse is dark by default. It is turned light when the mode needs it
   const light = CONFIG.reverseOnPicture ? !isLight : isLight;
+  if (CONFIG.verseTheme === 'frame') {   // the page itself inverts the frame: no help from Verse needed
+    secEls.portraits.querySelectorAll('iframe').forEach(f => { f.style.filter = light ? 'invert(1) hue-rotate(180deg)' : 'none'; });
+    return;
+  }
+  if (!verseEmb) return;
   const css = light
     ? 'html { filter: invert(1) hue-rotate(180deg) !important; } img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }'
     : 'html { filter: none !important; } img, video, canvas, picture { filter: none !important; }';
@@ -762,7 +767,7 @@ function initSection(k) {   // built once, the first time the item is opened
         const t0 = Date.now();
         (function waitFrame() {   // once the iframe exists and has loaded, its colours are set to match the mode
           const f = el.querySelector('iframe');
-          if (f) f.addEventListener('load', () => { styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); });
+          if (f) { styleVerse(); f.addEventListener('load', () => { styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); }); }
           else if (Date.now() - t0 < 10000) setTimeout(waitFrame, 200);
         })();
       } catch (e) { dbg('verse: ' + e); }
