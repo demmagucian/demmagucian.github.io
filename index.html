@@ -9,6 +9,7 @@
   document.documentElement.dataset.theme = (p === 'light' || (p === 'auto' && matchMedia('(prefers-color-scheme: light)').matches)) ? 'light' : 'dark'; })();
 </script>
 <noscript><style>#loader { display: none; }</style></noscript>
+<link rel="preload" href="fonts/Inter.ttf" as="font" type="font/ttf" crossorigin>
 <title>Demma Guciàn</title>
 <style>
   @font-face { font-family: "Inter"; src: url("fonts/Inter.ttf") format("truetype"); font-weight: 100 900; font-style: normal; font-display: swap; }
@@ -164,7 +165,12 @@
   .sec p { margin: 0 0 1em; }
   .sec a { color: inherit; }
   .sec-link { display: inline-block; margin: 1em calc(var(--m) * 1.5); text-decoration: none; opacity: .8; }
-  .sec-soon { opacity: .6; }
+  .sec p.sec-soon { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; }   /* "coming soon…": centred, pulsing like the loading screen */
+  .sec-soon span { display: block; font-size: var(--site-type); line-height: var(--row-h); letter-spacing: -.025em; font-weight: 500; animation: breathe 3.733s cubic-bezier(.37, 0, .63, 1) infinite; }
+  .sec:not(.on) .sec-soon span { animation-play-state: paused; }
+  /* Me: two photos stacked on the picture; the one for the current mode shows, the other dissolves away */
+  .me-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; -webkit-user-drag: none; user-select: none; transition: opacity 1.8s ease; }
+  html[data-theme="dark"] .me-img.dk, html[data-theme="light"] .me-img.lt { opacity: 1; }
   .sec-frame { display: block; width: 100%; height: 100%; border: 0; }
   .sec iframe { max-width: 100%; }
 
@@ -237,20 +243,28 @@
     transition: opacity 1.3s cubic-bezier(.4, 0, .2, 1), visibility 0s linear 1.3s; }
   html[data-theme="light"] #loader { background: #e4dfd8; }
   #loader .ld { transition: opacity .8s ease; }
+  #loader:not(.fontok) .ld { opacity: 0; }   /* nothing shows, and nothing pulses, until the site font is loaded: no font swap in the middle of the pulse */
   #loader span { display: block; font-size: var(--site-type); line-height: var(--row-h); letter-spacing: -.025em; font-weight: 500; text-shadow: var(--txt-glow);
-    filter: drop-shadow(0 0 5.5px rgba(var(--ink-rgb), .33)) drop-shadow(0 0 12px rgba(var(--ink-rgb), .17));
-    animation: breathe 3.733s cubic-bezier(.37, 0, .63, 1) infinite; }
+    filter: drop-shadow(0 0 5.5px rgba(var(--ink-rgb), .33)) drop-shadow(0 0 12px rgba(var(--ink-rgb), .17)); }
+  #loader.fontok span { animation: breathe 3.733s cubic-bezier(.37, 0, .63, 1) infinite; }
   @keyframes breathe { 0%, 100% { opacity: 1; transform: scale(1.03); } 50% { opacity: .56; transform: scale(.98); } }
   .theme-btn.wait svg { animation: breathe 3.733s cubic-bezier(.37, 0, .63, 1) infinite; }
   html:not(.ready) .site-header, html:not(.ready) .site-footer { opacity: 0; visibility: hidden; pointer-events: none; }
   .site-header, .site-footer { transition: opacity 1.3s cubic-bezier(.4, 0, .2, 1), visibility 0s; }
   #loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
   #loader.done .ld { opacity: 0; }
-  @media (prefers-reduced-motion: reduce) { #loader span { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #loader.fontok span, .sec-soon span { animation: none; } }
 </style>
 </head>
 <body>
 <div id="loader" role="status" aria-live="polite"><div class="ld"><span>loading…</span></div></div>
+<script>
+/* "loading…" appears (and starts pulsing) only once the site font is ready; after 2.5 s it shows anyway, so a slow font can never leave the screen empty */
+(function () { var l = document.getElementById('loader'), done = false;
+  function go() { if (done) return; done = true; if (l) l.classList.add('fontok'); }
+  setTimeout(go, 2500);
+  if (document.fonts && document.fonts.load) document.fonts.load('500 1em Inter', 'loading…').then(go, go); else go(); })();
+</script>
 
 <div class="stage" id="home"><canvas class="reflection" id="reflection" aria-hidden="true"></canvas><canvas id="c" role="img" aria-label="Artwork"></canvas><div class="panel" id="panel"></div></div>
 
@@ -307,7 +321,7 @@ const CONFIG = {
                  link: 'https://verse.works/series/study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian' },   // Verse Frame: only works once Verse has allowlisted your domain
     writing:   { kind: 'html', html: '' },     // paste the Substack post embed code(s) here (post > Share > More > Embed)
     process:   { kind: 'iframe', url: '' },    // the address of the embed for Studio (Spline, Figma, CodePen ...)
-    me:        { kind: 'html', html: '' }      // your text, as simple HTML: <p>...</p>
+    me:        { kind: 'image', dir: 'me/', dark: 'darkme.jpg', light: 'lightme.jpg', fit: 'cover', pos: '50% 50%' }   // two photos in the folder me/ (dark mode / light mode); fit: 'cover' fills the picture box, 'contain' shows the whole photo
   },
   v: 1,                                // change this number when you upload new images: Safari keeps old copies
   focus: [.5, .5],                     // which part stays visible if an image is not exactly the proportions of the page
@@ -756,30 +770,38 @@ function styleVerse() {   // Verse is dark by default. It is turned light when t
   if (typeof verseEmb.applyStyles !== 'function') { dbg('verse: this version has no applyStyles'); return; }
   try { verseEmb.applyStyles(css); dbg('verse styles applied: ' + (light ? 'light' : 'dark')); } catch (e) { dbg('verse styles: ' + e); }
 }
-const secEls = {}, secReady = {};
+const secEls = {}, secReady = {}, secLoaded = {};   // secLoaded[k] === false: the item is still loading, so it stays hidden (the picture stays) and dissolves in the moment it is ready
+function markLoaded(k) {
+  if (secLoaded[k] !== false) return; secLoaded[k] = true;
+  if (currentSection === k) { secEls[k].classList.add('on'); secEls[k].inert = false; }   // the normal slow dissolve
+}
 ['portraits', 'writing', 'process', 'me'].forEach(k => { const d = document.createElement('section'); d.className = 'sec'; d.dataset.sec = k; d.inert = true; document.getElementById('panel').appendChild(d); secEls[k] = d; });
 function initSection(k) {   // built once, the first time the item is opened
   if (secReady[k]) return; secReady[k] = true;
   const S = CONFIG.sections[k] || {}, el = secEls[k];
   if (S.kind === 'verse') {
     el.classList.add('flush');   // no margin: the embed fills the picture box exactly
+    secLoaded[k] = false;
+    const onMsg = ev => { if (/^https:\/\/iframe(\.demo)?\.verse\.works$/.test(ev.origin)) { removeEventListener('message', onMsg); styleVerse(); setTimeout(() => markLoaded(k), 350); } };   // Verse reports its height once its content is drawn
+    addEventListener('message', onMsg);
+    setTimeout(() => markLoaded(k), 20000);   // never stuck: after 20 s the item shows whatever it has
     const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug); el.appendChild(d);
     if (S.link) { const a = document.createElement('a'); a.className = 'sec-link'; a.href = S.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open on Verse \u2197'; el.appendChild(a); }
     const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.5/dist/verse-embedded.js';
     sc.onload = () => {
       try {
-        verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.demo.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
+        verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
         verseEmb.initialize();
         [1500, 4000, 8000].forEach(ms => setTimeout(styleVerse, ms));   // also on a timer, in case the load event came early
         const t0 = Date.now();
         (function waitFrame() {   // once the iframe exists and has loaded, its colours are set to match the mode
           const f = el.querySelector('iframe');
-          if (f) { styleVerse(); f.addEventListener('load', () => { dbg('verse frame loaded: ' + f.getBoundingClientRect().width + 'x' + f.getBoundingClientRect().height); styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); }); }
+          if (f) { styleVerse(); f.addEventListener('load', () => { dbg('verse frame loaded: ' + f.getBoundingClientRect().width + 'x' + f.getBoundingClientRect().height); styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); setTimeout(() => markLoaded(k), 1200); }); }
           else if (Date.now() - t0 < 10000) setTimeout(waitFrame, 200);
         })();
       } catch (e) { dbg('verse: ' + e); }
     };
-    sc.onerror = () => dbg('verse script failed to load');
+    sc.onerror = () => { dbg('verse script failed to load'); markLoaded(k); };
     sc.addEventListener('load', () => dbg('verse script loaded'));
     document.head.appendChild(sc);
   } else if (S.kind === 'iframe' && S.url) {
@@ -788,12 +810,26 @@ function initSection(k) {   // built once, the first time the item is opened
   } else if (S.html) {
     el.innerHTML = S.html;   // the config is yours: trusted
     el.querySelectorAll('script').forEach(o => { const n = document.createElement('script'); [...o.attributes].forEach(at => n.setAttribute(at.name, at.value)); n.text = o.text; o.replaceWith(n); });   // scripts inside innerHTML do not run, so they are re-created (Substack embeds need this)
-  } else { const p = document.createElement('p'); p.className = 'sec-soon'; p.textContent = 'Coming soon'; el.appendChild(p); }
+  } else if (S.kind === 'image') {
+    el.classList.add('flush'); secLoaded[k] = false;
+    let n = 0; const one = () => { if (++n === 2) markLoaded(k); };
+    [['dk', S.dark], ['lt', S.light]].forEach(([c, f]) => {
+      const im = new Image(); im.className = 'me-img ' + c; im.alt = S.alt || 'Demma Guciàn'; im.decoding = 'async'; im.draggable = false;
+      im.style.objectFit = S.fit || 'cover'; im.style.objectPosition = S.pos || '50% 50%';
+      im.onload = one; im.onerror = () => { im.style.display = 'none'; dbg('missing photo: ' + S.dir + f); one(); };
+      im.src = `${S.dir}${f}?v=${CONFIG.v}`; el.appendChild(im);
+    });
+  } else { const p = document.createElement('p'); p.className = 'sec-soon'; const t = document.createElement('span'); t.textContent = 'coming soon…'; p.appendChild(t); el.appendChild(p); }
+}
+function preloadSections() {   // once the site is up, Me and the Verse embed load quietly in the background, so they are ready when their item is opened
+  initSection('me');
+  const t0 = Date.now();
+  (function go() { if (document.getElementById('panel').clientHeight > 100 || Date.now() - t0 > 5000) initSection('portraits'); else setTimeout(go, 250); })();
 }
 function showSection(section) {   // the picture, room and reflection never change: only the content dissolves in and out
   currentSection = section;
   if (section) initSection(section);
-  for (const k in secEls) { const on = k === section; secEls[k].classList.toggle('on', on); secEls[k].inert = !on; }
+  for (const k in secEls) { const on = k === section && secLoaded[k] !== false; secEls[k].classList.toggle('on', on); secEls[k].inert = !on; }
   document.querySelectorAll('.main-nav a').forEach(a => {
     if (a.dataset.section === section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -954,6 +990,7 @@ function reveal() {
   if ('ResizeObserver' in window) new ResizeObserver(() => { if (first) first = false; else scheduleLayout(); }).observe(homeEl);
   addEventListener('resize', scheduleLayout);
   setTimeout(loadRoomPhoto, 500);
+  setTimeout(preloadSections, 1500);
 }
 async function boot() {
   requestAnimationFrame(pulseTick);
