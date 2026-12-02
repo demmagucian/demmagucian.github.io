@@ -377,6 +377,7 @@ const roomEl = document.createElement('div'); roomEl.className = 'room'; roomEl.
 homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
 const ROOM_PHOTO = { src: 'home/background.jpg?v=3', w: 2288, h: 1686, px: 937, py: 482, pw: 414, ph: 710, inset: 3, hz: 110 };
+const IMG_SHIFT_X = 1;   // the picture (home and every item), its reflection, skirt and halo sit this many pixels to the right of the room; the room photo stays where it was. Negative = left
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
 const floorPhotoEl = document.createElement('div'); floorPhotoEl.className = 'floorphoto'; floorPhotoEl.setAttribute('aria-hidden', 'true');
@@ -633,7 +634,7 @@ function layoutRoom() {
   if (!cv.width || !sr.width || !sr.height) return;
   const ir = imgBox(), R = ROOM_PHOTO, k = R.inset, sx = Math.max(1, ir.width - 2 * k) / R.pw, sy = Math.max(1, ir.height - 2 * k) / R.ph;
   roomPhotoEl.style.backgroundSize = floorPhotoEl.style.backgroundSize = `${(R.w * sx).toFixed(2)}px ${(R.h * sy).toFixed(2)}px`;
-  roomPhotoEl.style.backgroundPosition = floorPhotoEl.style.backgroundPosition = `${(ir.left - sr.left + k - R.px * sx).toFixed(2)}px ${(ir.top - sr.top + k - R.py * sy).toFixed(2)}px`;
+  roomPhotoEl.style.backgroundPosition = floorPhotoEl.style.backgroundPosition = `${(ir.left - IMG_SHIFT_X - sr.left + k - R.px * sx).toFixed(2)}px ${(ir.top - sr.top + k - R.py * sy).toFixed(2)}px`;
   homeEl.style.setProperty('--room-w', ir.width + 'px'); homeEl.style.setProperty('--room-ih', ir.height + 'px');
   homeEl.style.setProperty('--room-y', Math.round(ir.top - sr.top + ir.height * .5) + 'px');
   homeEl.style.setProperty('--room-h', Math.round(ir.bottom - sr.top - (R.inset + R.hz * (ir.height - 2 * R.inset) / R.ph)) + 'px');
@@ -741,6 +742,7 @@ function setBox() {
   cv.style.height = `${hi}px`;
   cv.style.position = 'relative';
   cv.style.top = '0px';
+  cv.style.left = IMG_SHIFT_X + 'px';
   const r0 = imgBox();
   let yb = groupBottom - room * r0.height - REFL_GAP;
   if (imgBottomMax !== null) yb = Math.min(yb, imgBottomMax);
