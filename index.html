@@ -378,7 +378,7 @@ homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
 const ROOM_PHOTO = { src: 'home/background.jpg?v=3', w: 2288, h: 1686, px: 937, py: 482, pw: 414, ph: 710, inset: 3, hz: 110 };
 const IMG_SHIFT_X = .95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
-const IMG_GROW_W = 1.25;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
+const IMG_GROW_W = 1.125;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
 const floorPhotoEl = document.createElement('div'); floorPhotoEl.className = 'floorphoto'; floorPhotoEl.setAttribute('aria-hidden', 'true');
