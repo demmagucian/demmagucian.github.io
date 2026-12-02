@@ -377,7 +377,7 @@ const roomEl = document.createElement('div'); roomEl.className = 'room'; roomEl.
 homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
 const ROOM_PHOTO = { src: 'home/background.jpg?v=3', w: 2288, h: 1686, px: 937, py: 482, pw: 414, ph: 710, inset: 3, hz: 110 };
-const IMG_SHIFT_X = 1.15;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
+const IMG_SHIFT_X = 1.075;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
 const floorPhotoEl = document.createElement('div'); floorPhotoEl.className = 'floorphoto'; floorPhotoEl.setAttribute('aria-hidden', 'true');
@@ -841,6 +841,43 @@ function showSection(section) {   // the picture, room and reflection never chan
 document.getElementById('homeLink').addEventListener('click', e => { e.preventDefault(); if (mTarget === 1) closeMinus(); else { showSection(null); nameCapTo(1, 500); } });
 document.querySelectorAll('.main-nav a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); showSection(a.dataset.section); }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') showSection(null); });
+
+/* Scrolling anywhere on the page (wheel, trackpad or finger) scrolls the open item inside the picture box. The page itself never moves. */
+(function () {
+  const open = () => { const el = currentSection && secEls[currentSection]; return el && el.classList.contains('on') && el.scrollHeight > el.clientHeight + 1 ? el : null; };
+  addEventListener('wheel', e => {
+    const el = open(); if (!el || e.ctrlKey || el.contains(e.target)) return;   // inside the box the browser already scrolls it
+    el.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1);
+    e.preventDefault();
+  }, { passive: false });
+  let y0 = null, yL = 0, tL = 0, vel = 0, drag = false, raf = 0;
+  addEventListener('touchstart', e => {
+    cancelAnimationFrame(raf);
+    const el = open();
+    if (!el || el.contains(e.target) || e.touches.length !== 1) { y0 = null; return; }
+    y0 = yL = e.touches[0].clientY; tL = e.timeStamp; vel = 0; drag = false;
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    const el = open(); if (!el) return;
+    const y = e.touches[0].clientY;
+    if (!drag && Math.abs(y - y0) < 8) return;   // a small movement is still a tap
+    drag = true;
+    el.scrollTop += yL - y;
+    const dt = Math.max(1, e.timeStamp - tL); vel = .8 * vel + .2 * ((yL - y) / dt); yL = y; tL = e.timeStamp;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  const end = () => {
+    if (y0 === null || !drag) { y0 = null; return; }
+    y0 = null;
+    const el = open(); if (!el) return;
+    let v = vel * 16;   // a little momentum after the finger lifts, like a normal scroll
+    const step = () => { el.scrollTop += v; v *= .95; if (Math.abs(v) > .3) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  };
+  addEventListener('touchend', end, { passive: true });
+  addEventListener('touchcancel', () => { y0 = null; }, { passive: true });
+})();
 
 /* X and Instagram: on phones and tablets they ask to open the app (the phone's own "Open in ...?" question); with no app they fall back to the website.
    On desktop the normal link opens the website in a new tab. */
