@@ -150,7 +150,10 @@
   }
 
   /* ===== Content panel: sits on the picture, exactly inside the image box; each item dissolves in and out (the slow dissolve) ===== */
-  .panel { position: absolute; z-index: 3; left: 0; top: 0; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+  /* The reflection of an open item (Verse, Me, Writing, Studio): the browser itself mirrors the box below it, live, so it follows the scrolling and the mode. Safari and Chrome only (Firefox shows none). --vr-alpha = how strong it starts, --vr-len = how far down it fades out. Home keeps its own reflection; the panel is empty there, so nothing doubles. */
+  :root { --vr-alpha: .30; --vr-len: 42%; }
+  .panel { position: absolute; z-index: 3; left: 0; top: 0; width: 0; height: 0; overflow: hidden; pointer-events: none;
+    -webkit-box-reflect: below 0px linear-gradient(to bottom, rgba(0, 0, 0, var(--vr-alpha)) 0%, rgba(0, 0, 0, 0) var(--vr-len)); }
   .sec { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: none;
     -webkit-user-select: text; user-select: text; padding: calc(var(--m) * 1.5); color: var(--ink); text-shadow: var(--txt-glow);   /* reversed against the picture below (class rev) */
     font-size: var(--site-type); line-height: 1.55; letter-spacing: -.01em;
@@ -381,7 +384,7 @@ const roomEl = document.createElement('div'); roomEl.className = 'room'; roomEl.
 homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
 const ROOM_PHOTO = { src: 'home/background.jpg?v=3', w: 2288, h: 1686, px: 937, py: 482, pw: 414, ph: 710, inset: 3, hz: 110 };
-const IMG_SHIFT_X = .95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
+const IMG_SHIFT_X = 0.95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
 const IMG_GROW_W = 1.05;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
