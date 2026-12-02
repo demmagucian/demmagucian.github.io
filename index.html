@@ -161,7 +161,11 @@
   html.rev[data-theme="dark"] .sec { color: #1c1915; text-shadow: none; }    /* dark mode: the picture is the light one, so the text is dark */
   html.rev[data-theme="light"] .sec { color: #f4f1ec; text-shadow: none; }   /* light mode: the picture is the dark one, so the text is light */
   .sec.flush { padding: 0; }
-  .sec > [verse-series-slug] { display: block; }
+  /* Verse is loaded twice, stacked on top of each other: .plain is Verse as it is, .inv is the copy that gets inverted by the page and whose artworks are put back to true colours (verse-media.css). Only one shows, so the scroll position is shared and switching is a dissolve. */
+  .sec .vstack { display: grid; }
+  .vslot { grid-area: 1 / 1; min-width: 0; transition: opacity 1.8s ease; }
+  .vslot:not(.show) { opacity: 0; pointer-events: none; }
+  .vslot > [verse-series-slug] { display: block; }
   .sec p { margin: 0 0 1em; }
   .sec a { color: inherit; }
   .sec-link { display: inline-block; margin: 1em calc(var(--m) * 1.5); text-decoration: none; opacity: .8; }
@@ -377,7 +381,7 @@ const roomEl = document.createElement('div'); roomEl.className = 'room'; roomEl.
 homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
 const ROOM_PHOTO = { src: 'home/background.jpg?v=3', w: 2288, h: 1686, px: 937, py: 482, pw: 414, ph: 710, inset: 3, hz: 110 };
-const IMG_SHIFT_X = .95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
+const IMG_SHIFT_X = 0.95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
 const IMG_GROW_W = 1.05;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
@@ -757,22 +761,20 @@ let verseEmb = null;
 /* The artworks inside the embed: when the page inverts the embed (filter f = invert + hue-rotate), the media inside gets the exact reverse (hue-rotate, then invert), so f(reverse(x)) = x and every artwork shows with its true colours. Plain element selectors (no Verse class names), and `picture` is left out so nothing is reversed twice. */
 const VERSE_MEDIA = 'img, video, canvas, image, iframe';
 const VERSE_MEDIA_BACK = `${VERSE_MEDIA} { filter: hue-rotate(180deg) invert(1) !important; }`, VERSE_MEDIA_OFF = `${VERSE_MEDIA} { filter: none !important; }`;
-/* Diagnostic: open the site with ?probe at the end of the address. Every kind of picture element inside the Verse frame gets a coloured outline, so a screenshot shows which kind the artworks are (and whether Verse's custom CSS reaches the frame at all). */
-const VERSE_PROBE = 'img{outline:5px solid red!important} video{outline:5px solid lime!important} canvas{outline:5px solid blue!important} picture{outline:5px dashed yellow!important} iframe{outline:5px solid magenta!important} svg{outline:3px solid cyan!important} [style*="background-image"]{outline:5px dashed orange!important} [class*="Asset"]{outline:3px dotted white!important} [class*="Image"]{outline:3px dotted black!important}';
-const PROBE = /[?&]probe\b/.test(location.search);
 function styleVerse() {   // Verse is dark by default. It is turned light when the mode needs it
   const wantLight = CONFIG.reverseOnPicture ? !isLight : isLight;          // the tone the embed should have
   const baseLight = CONFIG.verseBase === 'light' || (CONFIG.verseBase === 'system' && themeQ.matches);   // the tone Verse paints by itself
   const light = wantLight !== baseLight;                                   // so: invert only when the two differ
   dbg(`verse: device ${themeQ.matches ? 'light' : 'dark'}, page ${isLight ? 'light' : 'dark'}, embed should be ${wantLight ? 'light' : 'dark'}, invert ${light ? 'ON' : 'off'}, frames ${secEls.portraits.querySelectorAll('iframe').length}`);
   if (CONFIG.verseTheme === 'frame') {   // the page itself inverts the frame: no help from Verse needed
-    secEls.portraits.querySelectorAll('iframe').forEach(f => {
-      if (CONFIG.verseBase !== 'system') f.style.colorScheme = CONFIG.verseBase;   // some browsers (Chrome and Firefox on Android) let the frame follow the PAGE's colour scheme: this pins it, so Verse always starts from the same tone
-      f.style.filter = light ? 'invert(1) hue-rotate(180deg)' : 'none';
+    secEls.portraits.querySelectorAll('.vslot').forEach(sl => {
+      const inv = sl.classList.contains('inv'), show = inv === light;   // the inverted copy shows when inversion is needed, the plain copy otherwise
+      sl.classList.toggle('show', show); sl.inert = !show;
+      sl.querySelectorAll('iframe').forEach(f => {
+        if (CONFIG.verseBase !== 'system') f.style.colorScheme = CONFIG.verseBase;   // some browsers (Chrome and Firefox on Android) let the frame follow the PAGE's colour scheme: this pins it, so Verse always starts from the same tone
+        f.style.filter = inv ? 'invert(1) hue-rotate(180deg)' : 'none';
+      });
     });
-    if (verseEmb && typeof verseEmb.applyStyles === 'function') {   // Verse's own supported way (custom CSS): the artworks inside the frame are put back to their true colours
-      try { verseEmb.applyStyles(PROBE ? VERSE_PROBE : (light ? VERSE_MEDIA_BACK : VERSE_MEDIA_OFF)); dbg(PROBE ? 'verse PROBE: outline css sent (applyStyles)' : 'verse artworks: ' + (light ? 'reversed back' : 'untouched')); } catch (e) { dbg('verse artworks: ' + e); }
-    }
     return;
   }
   if (!verseEmb) return;
@@ -794,12 +796,22 @@ function initSection(k) {   // built once, the first time the item is opened
   if (S.kind === 'verse') {
     el.classList.add('flush');   // no margin: the embed fills the picture box exactly
     secLoaded[k] = false;
-    const onMsg = ev => { if (/^https:\/\/iframe(\.demo)?\.verse\.works$/.test(ev.origin)) { removeEventListener('message', onMsg); styleVerse(); setTimeout(() => markLoaded(k), 350); } };   // Verse reports its height once its content is drawn
+    const onMsg = ev => {
+      if (!/^https:\/\/iframe(\.demo)?\.verse\.works$/.test(ev.origin)) return;
+      const shown = el.querySelector('.vslot.show iframe');
+      if (shown && ev.source !== shown.contentWindow) return;   // only the copy that is visible counts
+      removeEventListener('message', onMsg); styleVerse(); setTimeout(() => markLoaded(k), 350);
+    };   // Verse reports its height once its content is drawn
     addEventListener('message', onMsg);
     setTimeout(() => markLoaded(k), 20000);   // never stuck: after 20 s the item shows whatever it has
-    const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug);
-    if (PROBE) { d.setAttribute('verse-custom-styles-path', location.origin + '/verse-probe.css'); dbg('verse PROBE: hosted css ' + location.origin + '/verse-probe.css'); }   // second channel: Verse's own attribute
-    el.appendChild(d);
+    const wrap = document.createElement('div'); wrap.className = 'vstack';
+    [false, true].forEach(inv => {
+      const sl = document.createElement('div'); sl.className = 'vslot ' + (inv ? 'inv' : 'plain');
+      const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug);
+      if (inv) d.setAttribute('verse-custom-styles-path', location.origin + '/verse-media.css');   // Verse's own way: this CSS file is loaded inside the frame and puts the artworks back to true colours
+      sl.appendChild(d); wrap.appendChild(sl);
+    });
+    el.appendChild(wrap); styleVerse();
     if (S.link) { const a = document.createElement('a'); a.className = 'sec-link'; a.href = S.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open on Verse \u2197'; el.appendChild(a); }
     const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.5/dist/verse-embedded.js';
     sc.onload = () => {
@@ -809,9 +821,11 @@ function initSection(k) {   // built once, the first time the item is opened
         [1500, 4000, 8000].forEach(ms => setTimeout(styleVerse, ms));   // also on a timer, in case the load event came early
         const t0 = Date.now();
         (function waitFrame() {   // once the iframe exists and has loaded, its colours are set to match the mode
-          const f = el.querySelector('iframe');
-          if (f) { styleVerse(); f.addEventListener('load', () => { dbg('verse frame loaded: ' + f.getBoundingClientRect().width + 'x' + f.getBoundingClientRect().height); styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); setTimeout(() => markLoaded(k), 1200); }); }
-          else if (Date.now() - t0 < 10000) setTimeout(waitFrame, 200);
+          const fs = el.querySelectorAll('iframe');
+          if (fs.length >= 2 || (fs.length && Date.now() - t0 > 3000)) {
+            styleVerse();
+            fs.forEach(f => f.addEventListener('load', () => { dbg('verse frame loaded: ' + Math.round(f.getBoundingClientRect().width) + 'x' + Math.round(f.getBoundingClientRect().height) + (f.closest('.inv') ? ' (inverted copy)' : ' (plain copy)')); styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); if (f.closest('.vslot.show')) setTimeout(() => markLoaded(k), 1200); }));
+          } else if (Date.now() - t0 < 10000) setTimeout(waitFrame, 200);
         })();
       } catch (e) { dbg('verse: ' + e); }
     };
