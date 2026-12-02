@@ -757,7 +757,7 @@ function setBox() {
 }
 
 /* ===== Sections: an item fades the home to black (white); coming back, everything is laid out while the home is still invisible and the fade-in starts on a clean frame ===== */
-let verseEmb = null;
+let verseEmb = null, verseSync = null;
 /* The artworks inside the embed: when the page inverts the embed (filter f = invert + hue-rotate), the media inside gets the exact reverse (hue-rotate, then invert), so f(reverse(x)) = x and every artwork shows with its true colours. Plain element selectors (no Verse class names), and `picture` is left out so nothing is reversed twice. */
 const VERSE_MEDIA = 'img, video, canvas, image, iframe';
 const VERSE_MEDIA_BACK = `${VERSE_MEDIA} { filter: hue-rotate(180deg) invert(1) !important; }`, VERSE_MEDIA_OFF = `${VERSE_MEDIA} { filter: none !important; }`;
@@ -766,17 +766,7 @@ function styleVerse() {   // Verse is dark by default. It is turned light when t
   const baseLight = CONFIG.verseBase === 'light' || (CONFIG.verseBase === 'system' && themeQ.matches);   // the tone Verse paints by itself
   const light = wantLight !== baseLight;                                   // so: invert only when the two differ
   dbg(`verse: device ${themeQ.matches ? 'light' : 'dark'}, page ${isLight ? 'light' : 'dark'}, embed should be ${wantLight ? 'light' : 'dark'}, invert ${light ? 'ON' : 'off'}, frames ${secEls.portraits.querySelectorAll('iframe').length}`);
-  if (CONFIG.verseTheme === 'frame') {   // the page itself inverts the frame: no help from Verse needed
-    secEls.portraits.querySelectorAll('.vslot').forEach(sl => {
-      const inv = sl.classList.contains('inv'), show = inv === light;   // the inverted copy shows when inversion is needed, the plain copy otherwise
-      sl.classList.toggle('show', show); sl.inert = !show;
-      sl.querySelectorAll('iframe').forEach(f => {
-        if (CONFIG.verseBase !== 'system') f.style.colorScheme = CONFIG.verseBase;   // some browsers (Chrome and Firefox on Android) let the frame follow the PAGE's colour scheme: this pins it, so Verse always starts from the same tone
-        f.style.filter = inv ? 'invert(1) hue-rotate(180deg)' : 'none';
-      });
-    });
-    return;
-  }
+  if (CONFIG.verseTheme === 'frame') { if (verseSync) verseSync(light); return; }   // one frame at a time: when the tone changes it is replaced by a frame of the other tone
   if (!verseEmb) return;
   const css = light
     ? `html { filter: invert(1) hue-rotate(180deg) !important; } ${VERSE_MEDIA_BACK}`
@@ -796,52 +786,49 @@ function initSection(k) {   // built once, the first time the item is opened
   if (S.kind === 'verse') {
     el.classList.add('flush');   // no margin: the embed fills the picture box exactly
     secLoaded[k] = false;
-    const onMsg = ev => {
-      if (!/^https:\/\/iframe(\.demo)?\.verse\.works$/.test(ev.origin)) return;
-      const shown = el.querySelector('.vslot.show iframe');
-      if (shown && ev.source !== shown.contentWindow) return;   // only the copy that is visible counts
-      removeEventListener('message', onMsg); styleVerse(); setTimeout(() => markLoaded(k), 350);
-    };   // Verse reports its height once its content is drawn
-    addEventListener('message', onMsg);
     setTimeout(() => markLoaded(k), 20000);   // never stuck: after 20 s the item shows whatever it has
     const wrap = document.createElement('div'); wrap.className = 'vstack'; el.appendChild(wrap);
     if (S.link) { const a = document.createElement('a'); a.className = 'sec-link'; a.href = S.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open on Verse \u2197'; el.appendChild(a); }
     const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.5/dist/verse-embedded.js';
     sc.onload = () => {
       try {
-        /* Two copies of Verse, one after the other (the one the current mode needs goes first). Verse hands its custom CSS to every frame it knows about, so the plain copy must be created while no CSS file is attached anywhere, and each copy has its own VerseEmbed. */
-        const needInv = () => (CONFIG.reverseOnPicture ? !isLight : isLight) !== (CONFIG.verseBase === 'light' || (CONFIG.verseBase === 'system' && themeQ.matches));
-        const built = [];   // containers that already became frames
-        const build = (inv, then) => {
-          const sl = document.createElement('div'); sl.className = 'vslot ' + (inv ? 'inv' : 'plain');
+        /* One Verse frame at a time. Verse gives its custom CSS to every frame it knows about, so two frames cannot have different CSS. Each tone therefore has its own frame and its own CSS file: dark = Verse as it is (verse-plain.css), light = inverted by the page with the artworks put back to true colours (verse-media.css). When the mode changes, the frame dissolves away and a frame of the other tone loads and dissolves in. */
+        let cur = null, busy = false, want = null;
+        const mount = inv => {
+          busy = true; want = null;
+          const old = cur;
+          if (old) { old.sl.classList.remove('show'); old.sl.inert = true; const o = old.sl.querySelector('[verse-series-slug]'); if (o) o.removeAttribute('verse-series-slug'); setTimeout(() => old.sl.remove(), 2400); }   // the library must not touch the old frame again
+          const sl = document.createElement('div'); sl.className = 'vslot ' + (inv ? 'inv' : 'plain'); sl.inert = true;
           const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug);
-          if (inv) d.setAttribute('verse-custom-styles-path', location.origin + '/verse-media.css');   // the CSS file that puts the artworks back to true colours
-          sl.appendChild(d); wrap.appendChild(sl); styleVerse();
-          built.forEach(b => b.removeAttribute('verse-series-slug'));   // the library must not touch frames that already exist
+          d.setAttribute('verse-custom-styles-path', location.origin + (inv ? '/verse-media.css' : '/verse-plain.css'));
+          sl.appendChild(d); wrap.appendChild(sl);
           verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
           verseEmb.initialize();
-          built.forEach(b => b.setAttribute('verse-series-slug', S.slug));
-          built.push(d);
-          dbg('verse: ' + (inv ? 'inverted' : 'plain') + ' copy started');
+          dbg('verse: ' + (inv ? 'light (inverted)' : 'dark (plain)') + ' frame started');
+          let ready = false;
+          const onMsg = ev => {   // Verse reports its height once its content is drawn
+            if (!/^https:\/\/iframe(\.demo)?\.verse\.works$/.test(ev.origin)) return;
+            const f = sl.querySelector('iframe'); if (f && ev.source === f.contentWindow) setTimeout(reveal, 350);
+          };
+          const reveal = () => {
+            if (ready) return; ready = true; removeEventListener('message', onMsg);
+            sl.classList.add('show'); sl.inert = false; cur = { sl, inv }; busy = false;
+            markLoaded(k);
+            if (want !== null && want !== inv) mount(want);   // the mode changed while this frame was loading
+          };
+          addEventListener('message', onMsg);
           const t0 = Date.now();
           (function wait() {
             const f = sl.querySelector('iframe');
-            if (!f) { if (Date.now() - t0 < 10000) setTimeout(wait, 150); else if (then) then(); return; }
-            let done = false;
-            const loaded = () => {
-              if (done) return; done = true;
-              dbg('verse frame loaded: ' + Math.round(f.getBoundingClientRect().width) + 'x' + Math.round(f.getBoundingClientRect().height) + (inv ? ' (inverted copy)' : ' (plain copy)'));
-              styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500);
-              if (sl.classList.contains('show')) setTimeout(() => markLoaded(k), 1200);
-              setTimeout(() => { if (inv && then) d.removeAttribute('verse-custom-styles-path'); if (then) then(); }, 3000);   // the next copy starts once this one has had its CSS
-            };
-            f.addEventListener('load', loaded); setTimeout(loaded, 15000);
-            styleVerse();
+            if (!f) { if (Date.now() - t0 < 10000) setTimeout(wait, 150); else reveal(); return; }
+            if (CONFIG.verseBase !== 'system') f.style.colorScheme = CONFIG.verseBase;   // some browsers (Chrome and Firefox on Android) let the frame follow the PAGE's colour scheme: this pins it, so Verse always starts from the same tone
+            f.style.filter = inv ? 'invert(1) hue-rotate(180deg)' : 'none';
+            f.addEventListener('load', () => { dbg('verse frame loaded: ' + Math.round(f.getBoundingClientRect().width) + 'x' + Math.round(f.getBoundingClientRect().height) + (inv ? ' (light)' : ' (dark)')); setTimeout(reveal, 1200); });
+            setTimeout(reveal, 15000);
           })();
         };
-        const first = needInv();
-        build(first, () => build(!first));
-        [1500, 4000, 8000].forEach(ms => setTimeout(styleVerse, ms));
+        verseSync = inv => { if (busy) { want = inv; return; } if (cur && cur.inv === inv) return; mount(inv); };
+        styleVerse();   // starts the first frame, in the tone the current mode needs
       } catch (e) { dbg('verse: ' + e); }
     };
     sc.onerror = () => { dbg('verse script failed to load'); markLoaded(k); };
