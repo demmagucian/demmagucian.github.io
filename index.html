@@ -381,7 +381,7 @@ const roomEl = document.createElement('div'); roomEl.className = 'room'; roomEl.
 homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
 const ROOM_PHOTO = { src: 'home/background.jpg?v=3', w: 2288, h: 1686, px: 937, py: 482, pw: 414, ph: 710, inset: 3, hz: 110 };
-const IMG_SHIFT_X = 0.95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
+const IMG_SHIFT_X = .95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
 const IMG_GROW_W = 1.05;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
@@ -804,29 +804,44 @@ function initSection(k) {   // built once, the first time the item is opened
     };   // Verse reports its height once its content is drawn
     addEventListener('message', onMsg);
     setTimeout(() => markLoaded(k), 20000);   // never stuck: after 20 s the item shows whatever it has
-    const wrap = document.createElement('div'); wrap.className = 'vstack';
-    [false, true].forEach(inv => {
-      const sl = document.createElement('div'); sl.className = 'vslot ' + (inv ? 'inv' : 'plain');
-      const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug);
-      if (inv) d.setAttribute('verse-custom-styles-path', location.origin + '/verse-media.css');   // Verse's own way: this CSS file is loaded inside the frame and puts the artworks back to true colours
-      sl.appendChild(d); wrap.appendChild(sl);
-    });
-    el.appendChild(wrap); styleVerse();
+    const wrap = document.createElement('div'); wrap.className = 'vstack'; el.appendChild(wrap);
     if (S.link) { const a = document.createElement('a'); a.className = 'sec-link'; a.href = S.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open on Verse \u2197'; el.appendChild(a); }
     const sc = document.createElement('script'); sc.src = 'https://unpkg.com/verse-embedded@1.1.5/dist/verse-embedded.js';
     sc.onload = () => {
       try {
-        verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
-        verseEmb.initialize();
-        [1500, 4000, 8000].forEach(ms => setTimeout(styleVerse, ms));   // also on a timer, in case the load event came early
-        const t0 = Date.now();
-        (function waitFrame() {   // once the iframe exists and has loaded, its colours are set to match the mode
-          const fs = el.querySelectorAll('iframe');
-          if (fs.length >= 2 || (fs.length && Date.now() - t0 > 3000)) {
+        /* Two copies of Verse, one after the other (the one the current mode needs goes first). Verse hands its custom CSS to every frame it knows about, so the plain copy must be created while no CSS file is attached anywhere, and each copy has its own VerseEmbed. */
+        const needInv = () => (CONFIG.reverseOnPicture ? !isLight : isLight) !== (CONFIG.verseBase === 'light' || (CONFIG.verseBase === 'system' && themeQ.matches));
+        const built = [];   // containers that already became frames
+        const build = (inv, then) => {
+          const sl = document.createElement('div'); sl.className = 'vslot ' + (inv ? 'inv' : 'plain');
+          const d = document.createElement('div'); d.setAttribute('verse-series-slug', S.slug);
+          if (inv) d.setAttribute('verse-custom-styles-path', location.origin + '/verse-media.css');   // the CSS file that puts the artworks back to true colours
+          sl.appendChild(d); wrap.appendChild(sl); styleVerse();
+          built.forEach(b => b.removeAttribute('verse-series-slug'));   // the library must not touch frames that already exist
+          verseEmb = new VerseEmbed({ baseUrl: 'https://iframe.verse.works', minHeight: Math.max(300, Math.round(document.getElementById('panel').clientHeight)) });   // at least as tall as the picture
+          verseEmb.initialize();
+          built.forEach(b => b.setAttribute('verse-series-slug', S.slug));
+          built.push(d);
+          dbg('verse: ' + (inv ? 'inverted' : 'plain') + ' copy started');
+          const t0 = Date.now();
+          (function wait() {
+            const f = sl.querySelector('iframe');
+            if (!f) { if (Date.now() - t0 < 10000) setTimeout(wait, 150); else if (then) then(); return; }
+            let done = false;
+            const loaded = () => {
+              if (done) return; done = true;
+              dbg('verse frame loaded: ' + Math.round(f.getBoundingClientRect().width) + 'x' + Math.round(f.getBoundingClientRect().height) + (inv ? ' (inverted copy)' : ' (plain copy)'));
+              styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500);
+              if (sl.classList.contains('show')) setTimeout(() => markLoaded(k), 1200);
+              setTimeout(() => { if (inv && then) d.removeAttribute('verse-custom-styles-path'); if (then) then(); }, 3000);   // the next copy starts once this one has had its CSS
+            };
+            f.addEventListener('load', loaded); setTimeout(loaded, 15000);
             styleVerse();
-            fs.forEach(f => f.addEventListener('load', () => { dbg('verse frame loaded: ' + Math.round(f.getBoundingClientRect().width) + 'x' + Math.round(f.getBoundingClientRect().height) + (f.closest('.inv') ? ' (inverted copy)' : ' (plain copy)')); styleVerse(); setTimeout(styleVerse, 800); setTimeout(styleVerse, 2500); if (f.closest('.vslot.show')) setTimeout(() => markLoaded(k), 1200); }));
-          } else if (Date.now() - t0 < 10000) setTimeout(waitFrame, 200);
-        })();
+          })();
+        };
+        const first = needInv();
+        build(first, () => build(!first));
+        [1500, 4000, 8000].forEach(ms => setTimeout(styleVerse, ms));
       } catch (e) { dbg('verse: ' + e); }
     };
     sc.onerror = () => { dbg('verse script failed to load'); markLoaded(k); };
