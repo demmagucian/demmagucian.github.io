@@ -377,7 +377,7 @@ const roomEl = document.createElement('div'); roomEl.className = 'room'; roomEl.
 homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
 const ROOM_PHOTO = { src: 'home/background.jpg?v=3', w: 2288, h: 1686, px: 937, py: 482, pw: 414, ph: 710, inset: 3, hz: 110 };
-const IMG_SHIFT_X = 0.95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
+const IMG_SHIFT_X = .95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
 const IMG_GROW_W = 1.05;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
@@ -757,6 +757,8 @@ let verseEmb = null;
 /* The artworks inside the embed: when the page inverts the embed (filter f = invert + hue-rotate), the media inside gets the exact reverse (hue-rotate, then invert), so f(reverse(x)) = x and every artwork shows with its true colours. Plain element selectors (no Verse class names), and `picture` is left out so nothing is reversed twice. */
 const VERSE_MEDIA = 'img, video, canvas, image, iframe';
 const VERSE_MEDIA_BACK = `${VERSE_MEDIA} { filter: hue-rotate(180deg) invert(1) !important; }`, VERSE_MEDIA_OFF = `${VERSE_MEDIA} { filter: none !important; }`;
+/* Diagnostic: open the site with ?probe at the end of the address. Every kind of picture element inside the Verse frame gets a coloured outline, so a screenshot shows which kind the artworks are (and whether Verse's custom CSS reaches the frame at all). */
+const VERSE_PROBE = 'img{outline:5px solid red!important} video{outline:5px solid lime!important} canvas{outline:5px solid blue!important} picture{outline:5px dashed yellow!important} iframe{outline:5px solid magenta!important} svg{outline:3px solid cyan!important} [style*="background-image"]{outline:5px dashed orange!important} [class*="Asset"]{outline:3px dotted white!important} [class*="Image"]{outline:3px dotted black!important}';
 function styleVerse() {   // Verse is dark by default. It is turned light when the mode needs it
   const wantLight = CONFIG.reverseOnPicture ? !isLight : isLight;          // the tone the embed should have
   const baseLight = CONFIG.verseBase === 'light' || (CONFIG.verseBase === 'system' && themeQ.matches);   // the tone Verse paints by itself
@@ -768,7 +770,7 @@ function styleVerse() {   // Verse is dark by default. It is turned light when t
       f.style.filter = light ? 'invert(1) hue-rotate(180deg)' : 'none';
     });
     if (verseEmb && typeof verseEmb.applyStyles === 'function') {   // Verse's own supported way (custom CSS): the artworks inside the frame are put back to their true colours
-      try { verseEmb.applyStyles(light ? VERSE_MEDIA_BACK : VERSE_MEDIA_OFF); dbg('verse artworks: ' + (light ? 'reversed back' : 'untouched')); } catch (e) { dbg('verse artworks: ' + e); }
+      try { verseEmb.applyStyles(/[?&]probe\b/.test(location.search) ? VERSE_PROBE : (light ? VERSE_MEDIA_BACK : VERSE_MEDIA_OFF)); dbg('verse artworks: ' + (light ? 'reversed back' : 'untouched')); } catch (e) { dbg('verse artworks: ' + e); }
     }
     return;
   }
