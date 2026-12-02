@@ -1,0 +1,6 @@
+/* Diagnostic only: loaded by the page when the address ends in ?probe.
+   If you see a thick lime frame inside the embed, Verse's custom CSS file channel works. */
+html { box-shadow: inset 0 0 0 12px lime !important; }
+img { outline: 5px solid red !important; }
+video { outline: 5px solid blue !important; }
+canvas { outline: 5px solid magenta !important; }
