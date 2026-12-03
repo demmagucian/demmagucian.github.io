@@ -9,10 +9,12 @@
   document.documentElement.dataset.theme = (p === 'light' || (p === 'auto' && matchMedia('(prefers-color-scheme: light)').matches)) ? 'light' : 'dark'; })();
 </script>
 <noscript><style>#loader { display: none; }</style></noscript>
-<link rel="preload" href="fonts/Inter.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="fonts/work-sans-v24-latin-500.woff2" as="font" type="font/woff2" crossorigin>
 <title>Demma Guciàn</title>
 <style>
-  @font-face { font-family: "Inter"; src: url("fonts/Inter.ttf") format("truetype"); font-weight: 100 900; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Work Sans"; src: url("fonts/work-sans-v24-latin-regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Work Sans"; src: url("fonts/work-sans-v24-latin-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Work Sans"; src: url("fonts/work-sans-v24-latin-600italic.woff2") format("woff2"); font-weight: 600; font-style: italic; font-display: swap; }
   :root {
     color-scheme: dark;
     --ink: #ffffff;
@@ -35,7 +37,7 @@
   }
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; background: #000; color: var(--ink);
-    font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-family: "Work Sans", "Helvetica Neue", Helvetica, Arial, sans-serif; font-synthesis: none;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   .stage { position: fixed; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
     background: #000; touch-action: none; overscroll-behavior: none; transition: opacity .9s ease; }
@@ -118,7 +120,7 @@
   /* Selected item: italic (a skew, which can animate) and a little bolder (a text stroke, so the width never changes) */
   .main-nav a .t { display: inline-block; transform-origin: 50% 75%; transform: skewX(0deg); will-change: transform; -webkit-text-stroke: 0px currentColor;
     transition: transform .7s cubic-bezier(.22, .61, .36, 1), -webkit-text-stroke-width .7s cubic-bezier(.22, .61, .36, 1); }
-  .main-nav a[aria-current="page"] .t { transform: skewX(-12deg); -webkit-text-stroke-width: .3825px; }
+  .main-nav a[aria-current="page"] .t { transform: none; -webkit-text-stroke-width: 0; font-style: italic; font-weight: 600; }
   .social-links > div, .theme-row { position: relative; display: flex; align-items: center; gap: 3px; height: 14px; }
   .site-header a:focus-visible, .site-footer a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
   .site-footer { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; height: var(--header-h);
@@ -270,7 +272,7 @@
 (function () { var l = document.getElementById('loader'), done = false;
   function go() { if (done) return; done = true; if (l) l.classList.add('fontok'); }
   setTimeout(go, 2500);
-  if (document.fonts && document.fonts.load) document.fonts.load('500 1em Inter', 'loading…').then(go, go); else go(); })();
+  if (document.fonts && document.fonts.load) document.fonts.load('500 1em "Work Sans"', 'loading…').then(go, go); else go(); })();
 </script>
 
 <div class="stage" id="home"><canvas class="reflection" id="reflection" aria-hidden="true"></canvas><canvas id="c" role="img" aria-label="Artwork"></canvas><div class="panel" id="panel"></div></div>
