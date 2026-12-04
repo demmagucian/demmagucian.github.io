@@ -43,6 +43,7 @@
   .stage canvas.reflection { position: absolute; z-index: 0; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; opacity: 1; image-rendering: auto; }
   .fgrp { position: absolute; inset: 0; z-index: 0; pointer-events: none; mix-blend-mode: screen; }
   .fgrp.refl-g { opacity: .9; }
+  html.no-refl .fgrp, html.no-refl .contact, html.no-refl canvas.reflection { display: none !important; }
   .room { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
   .room::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--room-h, 70%); }
   .room::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; top: var(--room-h, 70%); }
@@ -321,9 +322,9 @@ const CONFIG = {
     dir: 'home/',                      // the folder with the two fixed pictures (only used if you name files below)
     dark: '',                          // picture file for dark mode (it was 'darkbackimage.jpg'); leave '' for a plain box in darkColor
     light: '',                         // picture file for light mode (it was 'lightbackimage.jpg'); leave '' for a plain box in lightColor
-    darkColor: '#f2efe9',              // the box in the dark room: white
-    lightColor: '#0b0b0d',             // the box in the light room: black
-    grain: .05                         // fine grain on a plain box, 0 (none) to about .12
+    darkColor: '#ffffff',              // the box in the dark room: plain white
+    lightColor: '#000000',             // the box in the light room: plain black
+    grain: 0                           // fine grain on the box: 0 = perfectly plain, about .05 = a little texture
   },
   room: {                              // the empty room behind the picture (wall and floor): two files in the same folder
     dark: 'roomdark.jpg',              // shown in dark mode
@@ -344,6 +345,7 @@ const CONFIG = {
     process:   { kind: 'iframe', url: '' },    // the address of the embed for Studio (Spline, Figma, CodePen ...)
     me:        { kind: 'image', dir: 'me/', dark: 'darkme.jpg', light: 'lightme.jpg', fit: 'cover', pos: '50% 50%' }   // two photos in the folder me/ (dark mode / light mode); fit: 'cover' fills the picture box, 'contain' shows the whole photo
   },
+  reflection: false,                   // false = no reflection and no skirt (soft light on the floor) under the box; true brings them back
   v: 1,                                // change this number when you upload new images: Safari keeps old copies
   focus: [.5, .5],                     // which part stays visible if an image is not exactly the proportions of the page
   focusLandscape: [.5, .5],            // same, when the box is wider than the picture (wide windows): only the second number matters (0 = keep the top, .5 = the middle, 1 = keep the bottom)
@@ -362,7 +364,7 @@ const mk = () => document.createElement('canvas');
 /* ===== Footprint of the home image ===== */
 const HALO_PAD = 8, REFL_ROOM = .24, REFL_ROOM_P = .14, SIDE_P = 3, HALO_FULL_LUM = .30;
 /* The picture box is a WINDOW in the page, the same in portrait and landscape: centred between the header and the footer icons (equal gap above and below, the reflection hanging into the footer zone), and as wide as the page allows, from the name's left edge to the menu's right edge. Its proportions simply follow the window; the picture is cropped to fit (CONFIG.focus / focusLandscape pick which part stays). BOX_ASPECT_MIN / MAX = the narrowest and widest box allowed (width ÷ height), only a safety limit. */
-const BOX_ASPECT_MIN = .5, BOX_ASPECT_MAX = 4;
+const BOX_ASPECT_MIN = .2, BOX_ASPECT_MAX = 8;
 const reflCanvas = document.getElementById('reflection'), reflCtx = reflCanvas.getContext('2d', { willReadFrequently: true });
 const reflMid = mk(), reflMidCtx = reflMid.getContext('2d');
 
@@ -401,8 +403,8 @@ const roomEl = document.createElement('div'); roomEl.className = 'room'; roomEl.
 homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
 const ROOM = { inset: 3, hz: 110, ph: 710 };   // the wall/floor line sits hz out of every ph rows of the picture box, counted up from its bottom edge (inset = rows left out at each end)
-const IMG_SHIFT_X = 1;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
-const IMG_GROW_W = 2;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
+const IMG_SHIFT_X = 0;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
+const IMG_GROW_W = 0;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
 const floorPhotoEl = document.createElement('div'); floorPhotoEl.className = 'floorphoto'; floorPhotoEl.setAttribute('aria-hidden', 'true');
@@ -703,8 +705,7 @@ function layoutFX() {   // room, reflection, skirt
   const sr = homeEl.getBoundingClientRect();
   if (!cv.width || !sr.width || !sr.height) return;
   layoutRoom();
-  updateReflection(sr, imgBox(false));
-  skirtGroup.style.opacity = skirtOp(cur ? cur.k : .5);
+  if (CONFIG.reflection) { updateReflection(sr, imgBox(false)); skirtGroup.style.opacity = skirtOp(cur ? cur.k : .5); }
 }
 function layoutPanel() {   // the content panel is exactly the image box
   const sr = homeEl.getBoundingClientRect(), ir = imgBox(), p = document.getElementById('panel');
@@ -762,7 +763,7 @@ function setBox() {
   const hdr = R('.site-header')[0], ftr = R('.site-footer')[0], nm = R('.site-name')[0], btn = R('.menu-btn')[0], line1 = R('.site-name .nl')[0];
   const rows = R('.site-footer .social-links > div, .site-footer .theme-row');
   const themeBox = R('.site-footer .theme-stack')[0], socialBox = R('.site-footer .social-stack:not(.theme-stack)')[0];
-  const port = stage.clientHeight > sw, room = port ? REFL_ROOM_P : REFL_ROOM, F = 1 + room;
+  const port = stage.clientHeight > sw, room = !CONFIG.reflection ? 0 : port ? REFL_ROOM_P : REFL_ROOM, F = 1 + room;
   const lat = port ? HALO_PAD * SIDE_P : HALO_PAD;
   const fitH = (avail, tm = HALO_PAD) => Math.max(0, avail - tm - REFL_GAP) / F;
   let wAvail = Math.max(0, sw - 2 * lat), bandH = fitH(stage.clientHeight), regionTop = 0, groupBottom = stage.clientHeight, imgBottomMax = null, topMin = HALO_PAD, centerBand = null, footNew = 0;
@@ -776,8 +777,8 @@ function setBox() {
     const dpr = window.devicePixelRatio || 1, shift = Math.round(Math.min(shiftMax, Math.max(0, (pageBottom - iconsTop0 + g) - (Tabs - pageTop))) * dpr) / dpr;   // whole device pixels
     const Babs = iconsTop0 + shift - g;
     const A = Babs - Tabs, fb = pageBottom - Babs;
-    bandH = Math.min(A - 2 * HALO_PAD, (A + 2 * fb) / (1 + 2 * room));   // centred between header and footer, the reflection hanging into the footer zone
-    wAvail = Math.max(0, sw - 2 * Math.max(HALO_PAD, nm.left));          // as wide as the header: name's left edge to menu's right edge
+    bandH = Math.min(A - (room ? 2 * HALO_PAD : 0), (A + 2 * fb) / (1 + 2 * room));   // centred between header and footer (with a reflection, it hangs into the footer zone)
+    wAvail = Math.max(0, sw - 2 * g);                                       // the same gap g at the sides as above and below
     footNew = shift;
     regionTop = Tabs; groupBottom = pageBottom; imgBottomMax = Babs;
     centerBand = [Tabs, Babs];
@@ -1112,6 +1113,7 @@ async function boot() {
   const root = document.documentElement;
   try {
     if (CONFIG.reverseOnPicture) root.classList.add('rev');
+    if (!CONFIG.reflection) root.classList.add('no-refl');
     root.style.setProperty('--dissolve', CONFIG.dissolveMs + 'ms');
     root.style.setProperty('--ambilight-rgb', CONFIG.haloColor); root.style.setProperty('--halo-k', CONFIG.haloStrength);
     root.style.setProperty('--room-depth', CONFIG.darkRoomDepth);
