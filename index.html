@@ -43,6 +43,7 @@
   .stage canvas.reflection { position: absolute; z-index: 0; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; opacity: 1; image-rendering: auto; }
   .fgrp { position: absolute; inset: 0; z-index: 0; pointer-events: none; mix-blend-mode: screen; }
   .fgrp.refl-g { opacity: .9; }
+  html.no-refl .fgrp, html.no-refl .contact, html.no-refl canvas.reflection { display: none !important; }
   .room { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
   .room::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--room-h, 70%); }
   .room::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; top: var(--room-h, 70%); }
@@ -72,7 +73,7 @@
       radial-gradient(ellipse calc(var(--room-w, 600px) * 2.2) 70% at 50% 0%, rgba(255, 251, 244, .3), rgba(255, 251, 244, 0) 100%),
       linear-gradient(to bottom, rgba(60, 46, 32, .1), rgba(60, 46, 32, .05) 40%, rgba(60, 46, 32, .13) 100%); }
   html[data-theme="light"] #c { clip-path: inset(-100px -100px 0 -100px); }
-  /* Room photo (light mode): stretched so its white lightbox sits exactly behind the artwork. If the file is missing, the CSS room above stays. */
+  /* Room photo (light mode): the empty light room, scaled evenly and placed so its wall/floor line sits just above the picture's bottom edge. If the file is missing, the CSS room above stays. */
   .roomphoto { display: block; opacity: 0; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-repeat: no-repeat; }
   html.has-roomphoto[data-theme="light"] .roomphoto { opacity: 1; }
   html.has-roomphoto[data-theme="light"] .room, html.has-roomphoto[data-theme="light"] .grain { display: none; }
@@ -81,7 +82,10 @@
     background-color: rgb(var(--ambilight-rgb)); background-blend-mode: multiply;
     -webkit-mask-image: radial-gradient(ellipse calc(var(--room-w, 600px) * 2.3) calc(var(--room-ih, 800px) * 1.2) at 50% var(--room-y, 45%), #000 0%, rgba(0, 0, 0, .55) 45%, rgba(0, 0, 0, 0) 100%);
     mask-image: radial-gradient(ellipse calc(var(--room-w, 600px) * 2.3) calc(var(--room-ih, 800px) * 1.2) at 50% var(--room-y, 45%), #000 0%, rgba(0, 0, 0, .55) 45%, rgba(0, 0, 0, 0) 100%); }
-  html.rp-in .roomphoto, html.rp-in .floorphoto { transition: opacity 1.6s ease; }
+  /* Dark room: the empty dark room, under everything else in dark mode */
+  .roomdark { display: block; opacity: 0; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-repeat: no-repeat; }
+  html.has-room-dark[data-theme="dark"] .roomdark { opacity: 1; }
+  html.rp-in .roomphoto, html.rp-in .floorphoto, html.rp-in .roomdark { transition: opacity 1.6s ease; }
   /* Dark floor: the same photo, floor only, lit like a pool of light ON the floor (shows the cable) */
   .floorphoto { display: block; opacity: 0; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-repeat: no-repeat; }
   html.has-roomphoto[data-theme="dark"] .floorphoto { opacity: calc(var(--floor-light, .6) * (.5 + .5 * var(--halo-k))); filter: blur(var(--floor-blur, 0px)) contrast(var(--floor-contrast, 1.6)) brightness(1.1);
@@ -315,9 +319,20 @@
 const CONFIG = {
   theme: 'auto',                       // 'auto' follows the device; 'light' or 'dark' forces one (keep the same value in the small script in <head>)
   home: {
-    dir: 'home/',                      // the folder with the two fixed pictures
-    dark: 'darkbackimage.jpg',         // shown in dark mode
-    light: 'lightbackimage.jpg'        // shown in light mode
+    dir: 'home/',                      // the folder with the two fixed pictures (only used if you name files below)
+    dark: '',                          // picture file for dark mode (it was 'darkbackimage.jpg'); leave '' for a plain box in darkColor
+    light: '',                         // picture file for light mode (it was 'lightbackimage.jpg'); leave '' for a plain box in lightColor
+    darkColor: '#ffffff',              // the box in the dark room: plain white
+    lightColor: '#000000',             // the box in the light room: plain black
+    grain: 0                           // fine grain on the box: 0 = perfectly plain, about .05 = a little texture
+  },
+  room: {                              // the empty room behind the picture (wall and floor): two files in the same folder
+    dark: 'roomdark.jpg',              // shown in dark mode
+    light: 'roomlight.jpg',            // shown in light mode (in dark mode it also gives the faint lit wall and the pool of light on the floor)
+    horizon: .64,                      // where the wall meets the floor in these files, as a fraction of their height (0 = top edge, 1 = bottom edge)
+    crease: .29,                       // the soft line near the top of the wall, same measure
+    hideCrease: false,                 // true: zoom the room just enough to keep that line out of view
+    maxZoom: 2.5                       // never zoom the room more than this many times beyond just covering the window
   },
   verseTheme: 'frame',                 // how the Verse embed changes colour: 'frame' = the page inverts the whole embed, and Verse's custom CSS puts the artworks back to their true colours (the most reliable) | 'styles' = Verse is asked to restyle itself (keeps the artworks right, but depends on Verse accepting it)
   verseBase: 'dark',                   // the tone Verse paints itself in, which the page then corrects: 'dark' (the page also asks Verse to stay dark) | 'light' | 'system' (follows the device). If the embed shows the wrong tone on some device, try the other value
@@ -330,8 +345,10 @@ const CONFIG = {
     process:   { kind: 'iframe', url: '' },    // the address of the embed for Studio (Spline, Figma, CodePen ...)
     me:        { kind: 'image', dir: 'me/', dark: 'darkme.jpg', light: 'lightme.jpg', fit: 'cover', pos: '50% 50%' }   // two photos in the folder me/ (dark mode / light mode); fit: 'cover' fills the picture box, 'contain' shows the whole photo
   },
+  reflection: false,                   // false = no reflection and no skirt (soft light on the floor) under the box; true brings them back
   v: 1,                                // change this number when you upload new images: Safari keeps old copies
   focus: [.5, .5],                     // which part stays visible if an image is not exactly the proportions of the page
+  focusLandscape: [.5, .5],            // same, when the box is wider than the picture (wide windows): only the second number matters (0 = keep the top, .5 = the middle, 1 = keep the bottom)
   haloColor: '200, 190, 175',          // glow colour (R, G, B)
   haloStrength: .5,                    // glow strength, 0 to 1
   darkFloorLight: .6,                  // dark mode: light on the floor from the room photo (shows the cable), 0 to 1
@@ -345,7 +362,9 @@ setPx(); addEventListener('resize', setPx);
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const mk = () => document.createElement('canvas');
 /* ===== Footprint of the home image ===== */
-const HALO_PAD = 8, REFL_ROOM = .24, REFL_ROOM_P = .14, LAND_SCALE = 1.25, LAND_SHRINK = .935, REFL_ROOM_MIN = .03, SIDE_P = 3, HALO_FULL_LUM = .30;
+const HALO_PAD = 8, REFL_ROOM = .24, REFL_ROOM_P = .14, SIDE_P = 3, HALO_FULL_LUM = .30;
+/* The picture box is a WINDOW in the page, the same in portrait and landscape: centred between the header and the footer icons (equal gap above and below, the reflection hanging into the footer zone), and as wide as the page allows, from the name's left edge to the menu's right edge. Its proportions simply follow the window; the picture is cropped to fit (CONFIG.focus / focusLandscape pick which part stays). BOX_ASPECT_MIN / MAX = the narrowest and widest box allowed (width ÷ height), only a safety limit. */
+const BOX_ASPECT_MIN = .2, BOX_ASPECT_MAX = 8;
 const reflCanvas = document.getElementById('reflection'), reflCtx = reflCanvas.getContext('2d', { willReadFrequently: true });
 const reflMid = mk(), reflMidCtx = reflMid.getContext('2d');
 
@@ -383,13 +402,15 @@ homeEl.insertBefore(contactEl, cv);
 const roomEl = document.createElement('div'); roomEl.className = 'room'; roomEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomEl, homeEl.firstChild);
 /* The photo is padded around the original so it can be stretched to any window. panel = the white lightbox inside the padded file. */
-const ROOM_PHOTO = { src: 'home/background.jpg?v=3', w: 2288, h: 1686, px: 937, py: 482, pw: 414, ph: 710, inset: 3, hz: 110 };
-const IMG_SHIFT_X = .95;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
-const IMG_GROW_W = 1.05;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
+const ROOM = { inset: 3, hz: 110, ph: 710 };   // the wall/floor line sits hz out of every ph rows of the picture box, counted up from its bottom edge (inset = rows left out at each end)
+const IMG_SHIFT_X = 0;   // only the picture (home and every item) and its halo sit this many pixels to the right; the room photo, reflection and skirt stay where they were. Negative = left
+const IMG_GROW_W = 0;    // the picture is this many pixels wider (1 each side), so the 1 px shift never uncovers the background. The room, reflection and skirt keep the original width
 const roomPhotoEl = document.createElement('div'); roomPhotoEl.className = 'roomphoto'; roomPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(roomPhotoEl, homeEl.firstChild);
 const floorPhotoEl = document.createElement('div'); floorPhotoEl.className = 'floorphoto'; floorPhotoEl.setAttribute('aria-hidden', 'true');
 homeEl.insertBefore(floorPhotoEl, roomPhotoEl.nextSibling);
+const roomDarkEl = document.createElement('div'); roomDarkEl.className = 'roomdark'; roomDarkEl.setAttribute('aria-hidden', 'true');
+homeEl.insertBefore(roomDarkEl, homeEl.firstChild);
 const grainEl = document.createElement('div'); grainEl.className = 'grain'; grainEl.setAttribute('aria-hidden', 'true'); homeEl.appendChild(grainEl);
 function imgBox(shifted = true) {   // shifted = false: where the picture would be without the shift (room, reflection and skirt use this)
   const s = homeEl.getBoundingClientRect(), l = s.left + cv.offsetLeft - (shifted ? 0 : IMG_SHIFT_X - IMG_GROW_W / 2), t = s.top + cv.offsetTop, w = cv.offsetWidth - (shifted ? 0 : IMG_GROW_W), h = cv.offsetHeight;
@@ -410,7 +431,7 @@ function buildSkTex(sw, sh) {
   c.putImageData(id, 0, 0); skTexKey = sw + 'x' + sh;
 }
 function updateSkirt(sr, ir, h, src = cv) {
-  const spread = Math.round(ir.width * (sr.height > sr.width ? SKIRT_SPREAD_P : SKIRT_SPREAD)), up = 0, down = Math.round(h * 1.1);
+  const spread = Math.round(ir.width / Math.sqrt(wideK()) * (sr.height > sr.width ? SKIRT_SPREAD_P : SKIRT_SPREAD)), up = 0, down = Math.round(h * 1.1);
   const SW = ir.width + 2 * spread, SH = up + down;
   const sl = Math.round(ir.left - sr.left) - spread, st = Math.round(ir.bottom - sr.top) - up;
   skirtCanvas.style.display = 'block';
@@ -501,7 +522,7 @@ function updateReflection(sr, ir, src = cv) {
   reflCanvas.style.width = W + 'px'; reflCanvas.style.height = h + 'px';
   reflCanvas.style.transform = 'none';
   updateSkirt(sr, ir, h, src);
-  const rw = REFL_W, rh = Math.max(2, Math.round(rw * h / W)), padT = Math.round(rw * padPx / W);
+  const rw = Math.round(REFL_W * wideK()), rh = Math.max(2, Math.round(rw * h / W)), padT = Math.round(rw * padPx / W);
   if (reflCanvas.width !== rw || reflCanvas.height !== rh) { reflCanvas.width = rw; reflCanvas.height = rh; }
   const mw = rw * 2, mh = rh * 2, x0 = padT * 2, sw = mw - 2 * x0;
   if (reflMid.width !== mw || reflMid.height !== mh) { reflMid.width = mw; reflMid.height = mh; }
@@ -545,8 +566,9 @@ function updateReflection(sr, ir, src = cv) {
 }
 
 /* ===== State ===== */
-let aspect = 3 / 4, W = 0, H = 0, isLight = false, homeVisible = true, revealed = false, currentSection = null;
+let aspect = 3 / 4, boxAspect = 3 / 4, W = 0, H = 0, isLight = false, homeVisible = true, revealed = false, currentSection = null;
 let cur = null;                                   // the picture on screen: { im, k }
+const wideK = () => Math.min(4, Math.max(1, boxAspect / aspect));   // how much wider than the picture's own proportions the box is (1 = not at all)
 const skirtOp = k => SKIRT_OPACITY * (isLight ? 1 : .2 + .8 * k);
 const wait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 const DEBUG = new URLSearchParams(location.search).has('debug');   // add ?debug to the address to see what loaded and what failed
@@ -597,23 +619,42 @@ function loadPicture(file, tries = 0) {
     im.src = src;
   });
 }
-const loadPics = () => Promise.all(['dark', 'light'].map(m => loadPicture(CONFIG.home[m]).then(p => { pics[m] = p; })));
+function flatPicture(color) {   // a plain box: a tiny square of one colour (the box is painted straight from `flat`)
+  const c = mk(); c.width = c.height = 8; const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, 8, 8);
+  return { im: c, k: brightness(c), flat: color };
+}
+let grainTile = null;
+function boxGrain() {   // a tile of fine specks, light and dark, laid over a plain box at low strength
+  if (grainTile) return grainTile;
+  const c = mk(); c.width = c.height = 256; const x = c.getContext('2d'), d = x.createImageData(256, 256);
+  for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() < .5 ? 255 : 0; d.data[i + 3] = Math.random() * 255; }
+  x.putImageData(d, 0, 0); return (grainTile = c);
+}
+const loadPics = () => Promise.all(['dark', 'light'].map(m =>
+  (CONFIG.home[m] ? loadPicture(CONFIG.home[m]) : Promise.resolve(flatPicture(CONFIG.home[m + 'Color']))).then(p => { pics[m] = p; })));
 function usePicture() {   // puts the picture of the current mode on screen (if one is missing, the other mode's picture stands in)
   cur = pics[isLight ? 'light' : 'dark'] || pics.dark || pics.light || null;
   showMode();
 }
 
-let roomLoad = null;
+let roomLoad = null, roomRatio = 4 / 3;
 function loadRoomPhoto() {
   return roomLoad || (roomLoad = new Promise(res => {
-    const im = new Image(), root = document.documentElement;
-    const show = () => {
-      if (revealed) { root.classList.add('rp-in'); setTimeout(() => root.classList.remove('rp-in'), 1800); }
-      roomPhotoEl.style.backgroundImage = floorPhotoEl.style.backgroundImage = `url("${ROOM_PHOTO.src}")`; root.classList.add('has-roomphoto'); layoutRoom(); res();
+    const root = document.documentElement; let left = 2;
+    const fin = () => { if (!--left) res(); };
+    const one = (file, cls, els) => {
+      const src = `${CONFIG.home.dir}${file}?v=${CONFIG.v}`, im = new Image();
+      const show = () => {
+        if (revealed) { root.classList.add('rp-in'); setTimeout(() => root.classList.remove('rp-in'), 1800); }
+        els.forEach(e => { e.style.backgroundImage = `url("${src}")`; });
+        roomRatio = im.naturalWidth / im.naturalHeight || roomRatio; layoutRoom(); root.classList.add(cls); fin();
+      };
+      im.onload = () => (im.decode ? im.decode().then(show, show) : show());
+      im.onerror = () => { dbg('room image missing: ' + src); fin(); };
+      im.src = src;
     };
-    im.onload = () => (im.decode ? im.decode().then(show, show) : show());
-    im.onerror = () => res();
-    im.src = ROOM_PHOTO.src;
+    one(CONFIG.room.light, 'has-roomphoto', [roomPhotoEl, floorPhotoEl]);
+    one(CONFIG.room.dark, 'has-room-dark', [roomDarkEl]);
   }));
 }
 
@@ -630,9 +671,15 @@ function paint() {
   let ok = false;
   if (cur) {
     try {
-      const iw = cur.im.width, ih = cur.im.height, k = Math.max(W / iw, H / ih), w = iw * k, h = ih * k;
-      ctx.imageSmoothingQuality = 'high'; ctx.clearRect(0, 0, W, H);
-      ctx.drawImage(cur.im, (W - w) * CONFIG.focus[0], (H - h) * CONFIG.focus[1], w, h); ok = true;
+      if (cur.flat) {   // plain box: one colour, with a little fine grain so it never looks like plastic
+        ctx.clearRect(0, 0, W, H); ctx.fillStyle = cur.flat; ctx.fillRect(0, 0, W, H);
+        if (CONFIG.home.grain > 0) { ctx.globalAlpha = CONFIG.home.grain; ctx.fillStyle = ctx.createPattern(boxGrain(), 'repeat'); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+        ok = true;
+      } else {
+        const iw = cur.im.width, ih = cur.im.height, k = Math.max(W / iw, H / ih), w = iw * k, h = ih * k;
+        ctx.imageSmoothingQuality = 'high'; ctx.clearRect(0, 0, W, H);
+        const fo = W / H > iw / ih * 1.01 ? CONFIG.focusLandscape : CONFIG.focus; ctx.drawImage(cur.im, (W - w) * fo[0], (H - h) * fo[1], w, h); ok = true;
+      }
     } catch (e) { dbg('paint failed: ' + e); }
   }
   if (!ok) { ctx.fillStyle = isLight ? '#d8d3cb' : '#0b0b0e'; ctx.fillRect(0, 0, W, H); }   // no picture: a plain panel, so the room, halo and reflection still line up
@@ -640,20 +687,25 @@ function paint() {
 function layoutRoom() {
   const sr = homeEl.getBoundingClientRect();
   if (!cv.width || !sr.width || !sr.height) return;
-  const ir = imgBox(false), R = ROOM_PHOTO, k = R.inset, sx = Math.max(1, ir.width - 2 * k) / R.pw, sy = Math.max(1, ir.height - 2 * k) / R.ph;
-  roomPhotoEl.style.backgroundSize = floorPhotoEl.style.backgroundSize = `${(R.w * sx).toFixed(2)}px ${(R.h * sy).toFixed(2)}px`;
-  roomPhotoEl.style.backgroundPosition = floorPhotoEl.style.backgroundPosition = `${(ir.left - sr.left + k - R.px * sx).toFixed(2)}px ${(ir.top - sr.top + k - R.py * sy).toFixed(2)}px`;
+  const ir = imgBox(false), R = ROOM, k = R.inset, C = CONFIG.room, Wd = sr.width, Hd = sr.height;
+  const yh = ir.bottom - sr.top - (k + R.hz * (ir.height - 2 * k) / R.ph);   // where the wall meets the floor: a little above the picture's bottom edge
+  const h0 = C.horizon, cover = Math.max(Hd, Wd / roomRatio);
+  /* The room is scaled evenly (never stretched): the smallest size that covers the window and lets its wall/floor line land on yh */
+  let Ih = Math.max(cover, yh / h0, (Hd - yh) / (1 - h0));
+  if (C.hideCrease && h0 > C.crease) Ih = Math.max(Ih, yh / (h0 - C.crease));
+  Ih = Math.min(Ih, cover * C.maxZoom);
+  const Iw = Ih * roomRatio, off = Math.min(0, Math.max(Hd - Ih, yh - h0 * Ih)), left = (Wd - Iw) / 2;
+  const size = `${Iw.toFixed(2)}px ${Ih.toFixed(2)}px`, pos = `${left.toFixed(2)}px ${off.toFixed(2)}px`;
+  [roomPhotoEl, floorPhotoEl, roomDarkEl].forEach(e => { e.style.backgroundSize = size; e.style.backgroundPosition = pos; e.style.visibility = ''; });
   homeEl.style.setProperty('--room-w', ir.width + 'px'); homeEl.style.setProperty('--room-ih', ir.height + 'px');
   homeEl.style.setProperty('--room-y', Math.round(ir.top - sr.top + ir.height * .5) + 'px');
-  homeEl.style.setProperty('--room-h', Math.round(ir.bottom - sr.top - (R.inset + R.hz * (ir.height - 2 * R.inset) / R.ph)) + 'px');
-  roomPhotoEl.style.visibility = floorPhotoEl.style.visibility = '';
+  homeEl.style.setProperty('--room-h', Math.round(yh) + 'px');
 }
 function layoutFX() {   // room, reflection, skirt
   const sr = homeEl.getBoundingClientRect();
   if (!cv.width || !sr.width || !sr.height) return;
   layoutRoom();
-  updateReflection(sr, imgBox(false));
-  skirtGroup.style.opacity = skirtOp(cur ? cur.k : .5);
+  if (CONFIG.reflection) { updateReflection(sr, imgBox(false)); skirtGroup.style.opacity = skirtOp(cur ? cur.k : .5); }
 }
 function layoutPanel() {   // the content panel is exactly the image box
   const sr = homeEl.getBoundingClientRect(), ir = imgBox(), p = document.getElementById('panel');
@@ -711,10 +763,10 @@ function setBox() {
   const hdr = R('.site-header')[0], ftr = R('.site-footer')[0], nm = R('.site-name')[0], btn = R('.menu-btn')[0], line1 = R('.site-name .nl')[0];
   const rows = R('.site-footer .social-links > div, .site-footer .theme-row');
   const themeBox = R('.site-footer .theme-stack')[0], socialBox = R('.site-footer .social-stack:not(.theme-stack)')[0];
-  const port = stage.clientHeight > sw, room = port ? REFL_ROOM_P : REFL_ROOM, F = 1 + room;
+  const port = stage.clientHeight > sw, room = !CONFIG.reflection ? 0 : port ? REFL_ROOM_P : REFL_ROOM, F = 1 + room;
   const lat = port ? HALO_PAD * SIDE_P : HALO_PAD;
   const fitH = (avail, tm = HALO_PAD) => Math.max(0, avail - tm - REFL_GAP) / F;
-  let w = Math.max(0, Math.min(sw - 2 * lat, fitH(stage.clientHeight) * aspect)), regionTop = 0, groupBottom = stage.clientHeight, imgBottomMax = null, topMin = HALO_PAD, centerBand = null, freeBottom = false, footNew = 0;
+  let wAvail = Math.max(0, sw - 2 * lat), bandH = fitH(stage.clientHeight), regionTop = 0, groupBottom = stage.clientHeight, imgBottomMax = null, topMin = HALO_PAD, centerBand = null, footNew = 0;
   if (hdr && ftr && nm && btn && line1 && rows.length && themeBox && socialBox) {
     const fs = footShift;
     const pageTop = hdr.top, pageBottom = ftr.bottom - fs;
@@ -725,27 +777,21 @@ function setBox() {
     const dpr = window.devicePixelRatio || 1, shift = Math.round(Math.min(shiftMax, Math.max(0, (pageBottom - iconsTop0 + g) - (Tabs - pageTop))) * dpr) / dpr;   // whole device pixels
     const Babs = iconsTop0 + shift - g;
     const A = Babs - Tabs, fb = pageBottom - Babs;
-    let bandH;
-    if (port) bandH = Math.min(A - 2 * HALO_PAD, (A + 2 * fb) / (1 + 2 * room));
-    else {
-      const hBase = Math.min(fitH(pageBottom - Tabs, 0), A);
-      const hWant = Math.min(hBase * LAND_SCALE, (pageBottom - Tabs - REFL_GAP) / (1 + REFL_ROOM_MIN)) * LAND_SHRINK;
-      const wWant = Math.min(sw - 2 * lat, hWant * aspect);
-      freeBottom = (sw - wWant) / 2 >= Math.max(themeBox.right, sw - socialBox.left) + g;   // clear of the corner icons, so it may run down beside them
-      bandH = freeBottom ? hWant : Math.min(hBase * LAND_SCALE * LAND_SHRINK, A);
-    }
-    w = Math.max(0, Math.min(sw - 2 * lat, bandH * aspect));
+    bandH = Math.min(A - (room ? 2 * HALO_PAD : 0), (A + 2 * fb) / (1 + 2 * room));   // centred between header and footer (with a reflection, it hangs into the footer zone)
+    wAvail = Math.max(0, sw - 2 * g);                                       // the same gap g at the sides as above and below
     footNew = shift;
-    regionTop = Tabs; groupBottom = pageBottom; imgBottomMax = freeBottom ? null : Babs;
-    if (port) centerBand = [Tabs, Babs]; else topMin = 0;
+    regionTop = Tabs; groupBottom = pageBottom; imgBottomMax = Babs;
+    centerBand = [Tabs, Babs];
   }
+  const ba = Math.min(BOX_ASPECT_MAX, Math.max(BOX_ASPECT_MIN, wAvail / Math.max(1, bandH))); boxAspect = ba;   // the box takes the room that is free
+  const w = Math.max(0, Math.min(wAvail, bandH * ba));
   if (footNew !== footShift && !footLock) { footShift = footNew; document.querySelector('.site-footer').style.setProperty('--foot-shift', footNew + 'px'); }
   /* Whole-pixel box with equal whole-pixel margins, so the image never sits on a half pixel */
   let wi = Math.max(1, Math.round(w));
   if ((sw - wi) % 2) wi = Math.max(1, wi - 1);
-  let hi = Math.max(1, Math.round(wi / aspect));
+  let hi = Math.max(1, Math.round(wi / ba));
   if ((stage.clientHeight - hi) % 2) hi = Math.max(1, hi - 1);
-  cv.style.aspectRatio = aspect;
+  cv.style.aspectRatio = ba;
   cv.style.width = `${wi + IMG_GROW_W}px`;
   cv.style.height = `${hi}px`;
   cv.style.position = 'relative';
@@ -1067,11 +1113,12 @@ async function boot() {
   const root = document.documentElement;
   try {
     if (CONFIG.reverseOnPicture) root.classList.add('rev');
+    if (!CONFIG.reflection) root.classList.add('no-refl');
     root.style.setProperty('--dissolve', CONFIG.dissolveMs + 'ms');
     root.style.setProperty('--ambilight-rgb', CONFIG.haloColor); root.style.setProperty('--halo-k', CONFIG.haloStrength);
     root.style.setProperty('--room-depth', CONFIG.darkRoomDepth);
     root.style.setProperty('--floor-light', CONFIG.darkFloorLight); root.style.setProperty('--floor-blur', CONFIG.darkFloorBlur + 'px'); root.style.setProperty('--floor-contrast', CONFIG.darkFloorContrast);
-    roomPhotoEl.style.visibility = 'hidden'; floorPhotoEl.style.visibility = 'hidden';
+    roomPhotoEl.style.visibility = floorPhotoEl.style.visibility = roomDarkEl.style.visibility = 'hidden';
     applyTheme();
     await Promise.all([wait(loadPics(), 90000), wait(loadRoomPhoto(), 8000), wait(document.fonts ? document.fonts.ready : null, 3000)]);
     nameCap = 1; menuMeasure(true); setNameOpen(1); menuDraw(0);
