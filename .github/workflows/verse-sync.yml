@@ -1,0 +1,32 @@
+name: verse-sync
+on:
+  workflow_dispatch:
+  push:
+    paths: ['room-settings.json']
+  schedule:
+    - cron: '23 * * * *'
+concurrency: verse-sync
+permissions:
+  contents: write
+  pages: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node verse-sync.mjs
+      - name: Save changes to the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "verse-sync"
+          git config user.email "verse-sync@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
+          git commit -m "verse sync"
+          git pull --rebase
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
