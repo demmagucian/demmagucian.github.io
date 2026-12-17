@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Room – coded in WebGL</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+#ui{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));font:13px/1.3 -apple-system,system-ui,sans-serif;color:#eee;z-index:2}
+#gear{width:40px;height:40px;border-radius:20px;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:20px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#panel{display:none;margin-bottom:8px;padding:12px;width:min(310px,calc(100vw - 48px));max-height:62vh;overflow:auto;background:rgba(0,0,0,.62);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:12px}
+#panel.open{display:block}
+.row{display:grid;grid-template-columns:100px 1fr 40px;gap:8px;align-items:center;margin:7px 0}
+.row input{width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.btns button{flex:1 1 40%;padding:8px;border:0;border-radius:8px;background:rgba(255,255,255,.15);color:#fff;font:inherit}
+.btns button.on{background:#fff;color:#000}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui"><div id="panel"></div><button id="gear" aria-label="Settings">⚙</button></div>
+
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+uniform vec2 uRes, uJit, uBox, uCabY, uSh;
+uniform float uF, uHy, uCx, uHC, uZB, uEye, uNight, uSkirt, uGlow, uRefl, uBlur, uGloss, uTex, uSeed, uReflLen, uBlurNear, uWall, uCeil, uImp, uCorner, uWave, uSoft, uContact, uLed, uPitch,
+  uSkirtReach, uSkirtWide, uSkirtFall, uSkirtDay, uSkirtWhite, uGlowSize, uTile, uRotC, uRotS, uXW, uWash, uWashReach, uScallop, uCove, uLightsOn, uDist, uCeilRefl, uCabLight, uCabRefl, uCamX, uCamZ, uPC, uPS;
+uniform vec3 uCabCol[18], uAvgA[6], uAvgLowA[6]; uniform vec4 uCabBox[18];
+float gW = 1.5, gLay = 0.;                                                      // width and image layer of the screen being shaded
+uniform vec3 uLd, uLd2, uAvg, uAvgLow, uAmb;
+uniform int uNS, uCabN;
+uniform vec4 uScr[6];                   // slab centre x, z, yaw
+uniform vec4 uEdge[24];                 // glow: projected screen edges (point px + outward normal)
+uniform highp sampler2DArray uArt; uniform sampler2D uTexC, uTexI, uCabT;
+uniform float uEdgeA, uEdgeW, uEdgeP, uEdgeN, uBurnA, uBurnW;   // artwork edges: shade (vignette), its width and falloff, irregularity, burn to black and its width
+out vec4 o;
+
+const float ZW = 11.2, DEP = .09; uniform float uZF;
+#define ZF uZF     // back wall, front wall (behind the camera), slab depth (metres)
+#define ZB uZB
+
+float hash(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+float sq(float x){ return x * x; }
+vec3 nrm(vec3 v, vec3 fb){ float l = dot(v, v); return l > 1e-24 ? v * inversesqrt(l) : fb; }       // never a NaN
+
+/* ---------- room surfaces as the day light shows them (linear) ---------- */
+float side(float h){ return .80 + .20 * exp(-sq((h + .9) / (h < -.9 ? 3.6 : 2.4))); }
+vec3 drift(float h){ return mix(vec3(1.01, .995, .99), vec3(1.035, .995, .945), smoothstep(-3., 3., h)); }
+float wdist(vec3 P){ return max(min(min(ZW - P.z, P.z - ZF), uXW - abs(P.x)), 0.); }                // distance to the nearest wall
+vec3 wallColT(vec3 P, float tx, float hc){
+  float u = clamp(P.y / uHC, 0., 1.);
+  float ao = 1. - .10 * uCorner * exp(-max(uHC - P.y, 0.) / .4);
+  float grime = 1. - .07 * uWall * exp(-P.y / .22) * (.4 + .6 * vnoise(vec2(hc * 2.3, 3.)));
+  vec2 mq = vec2(hc, P.y);
+  float mot = (vnoise(mq / 1.9 + 3.1) - .5) * .06 + (vnoise(mq * vec2(1.3, .16) + 8.7) - .5) * .04 + (vnoise(mq / .33 + 1.7) - .5) * .05 + (vnoise(mq / .09 + 5.3) - .5) * .05;   // cloudy, streaked, patchy: no two metres alike
+  return (.66 - .05 * u) * 1.04 * side(hc) * drift(hc) * mix(vec3(.995, .995, 1.01), vec3(1.02, 1., .98), u) * ao * grime * (1. + uWall * (tx * .08 + mot)); }
+vec3 ceilColT(vec3 P, float tx){
+  float dw = wdist(P);
+  return .53 * (1. - .27 * (1. - smoothstep(0., 3.7, dw))) * side(P.x) * drift(P.x) * (1. - .10 * uCorner * exp(-dw / .7)) * (1. + uCeil * tx * .09); }
+vec3 envRad(vec3 P, vec3 r){                                                // what a reflected ray sees: ceiling or a wall
+  float tc = (uHC - P.y) / max(r.y, 1e-3), tw = 1e9;
+  if (r.z > 1e-3) tw = min(tw, (ZW - P.z) / r.z); if (r.z < -1e-3) tw = min(tw, (ZF - P.z) / r.z);
+  if (r.x > 1e-3) tw = min(tw, (uXW - P.x) / r.x); if (r.x < -1e-3) tw = min(tw, (-uXW - P.x) / r.x);
+  if (tc < tw) return ceilColT(P + r * tc, 0.);
+  vec3 Q = P + r * min(tw, 100.); return wallColT(Q, 0., (abs(Q.z - ZW) < .02 || abs(Q.z - ZF) < .02) ? Q.x : Q.z);
+}
+float washTail(float dy, float reach){ return .72 * exp(-dy / reach) + .28 * exp(-dy / (reach * 2.6)); }   // bright at the lamp, then a long soft tail down the wall
+float washAmt(vec3 P, float hc){                                            // wall washers: half individual lamps, half the smooth scalloped wave
+  float dy = max(uHC - P.y, 0.), S = 1.6, i0 = floor(hc / S + .5), a = 0.;
+  for (int k = -2; k <= 2; k++){
+    float i = i0 + float(k), h1 = hash(vec2(i, 7.3)), h2 = hash(vec2(i, 19.1)), h3 = hash(vec2(i, 3.7));
+    float xi = (i + (h1 - .5) * .12) * S, g = 1. + (h2 - .5) * .12, reach = max(uWashReach * (1. + (h3 - .5) * .10), .05);
+    float sg = S * (.34 + .30 * pow(dy / reach, .55)) * (1.2 - .45 * uScallop);
+    a += g * min(1., S / (2.5066 * sg)) * exp(-sq(hc - xi) / (2. * sg * sg)) * washTail(dy, reach);
+  }
+  float sc0 = .5 + .5 * cos(6.2832 * hc / S), rO = max(uWashReach * (1. - uScallop * (1. - sc0) * .55), .05);
+  return mix(washTail(dy, rO), a, .5);
+}
+
+vec3 fin3(vec3 v){ return (v.x < 1e4 && v.y < 1e4 && v.z < 1e4 && v.x > -1e4 && v.y > -1e4 && v.z > -1e4) ? v : vec3(0.); }   // NaN/inf can never pass this
+float fStrip(float d, float a, float b){ d = max(d, .03); return .5 * d * (inversesqrt(d * d + a * a) - inversesqrt(d * d + b * b)); }   // exact form factor: point on a horizontal plane -> vertical strip of an infinite wall
+vec3 washBounce(vec3 P, float fl){                                          // light the washed walls throw back onto the floor (fl=1) or the ceiling (fl=0)
+  float H = uHC, r = max(uWashReach, .05), acc = 0.;
+  for (int w = 0; w < 4; w++){
+    float d = w == 0 ? ZW - P.z : w == 1 ? P.z - ZF : w == 2 ? uXW - P.x : uXW + P.x;
+    for (int i = 0; i < 6; i++){ float s0 = H * sq(float(i) / 6.), s1 = H * sq(float(i + 1) / 6.);
+      acc += (fl > .5 ? fStrip(d, H - s1, H - s0) : fStrip(d, s0, s1)) * exp(-.5 * (s0 + s1) / r); }
+  }
+  return vec3(1., .82, .6) * acc * uWash * uLightsOn * .5;
+}
+vec3 envWash(vec3 P, vec3 r){                                               // washer / cove light seen in a mirror ray
+  float tc = (uHC - P.y) / max(r.y, 1e-3), tw = 1e9;
+  if (r.z > 1e-3) tw = min(tw, (ZW - P.z) / r.z); if (r.z < -1e-3) tw = min(tw, (ZF - P.z) / r.z);
+  if (r.x > 1e-3) tw = min(tw, (uXW - P.x) / r.x); if (r.x < -1e-3) tw = min(tw, (-uXW - P.x) / r.x);
+  if (tc < tw) return vec3(1., .85, .62) * exp(-wdist(P + r * tc) / 1.3) * uCove * uLightsOn * .4;
+  vec3 Q = P + r * min(tw, 100.); return vec3(1., .82, .6) * washAmt(Q, (abs(Q.z - ZW) < .02 || abs(Q.z - ZF) < .02) ? Q.x : Q.z) * uWash * uLightsOn * .5;
+}
+
+/* concrete: baked tileable texture, 4 scales, mip-mapped and anisotropic */
+vec3 concrete(vec2 q){
+  vec3 a = texture(uTexC, q / 9.).rgb;
+  vec3 b = texture(uTexC, mat2(.866, .5, -.5, .866) * q / 2.6 + .37).rgb;
+  vec3 c = texture(uTexC, q / 3. + vec2(.21, .58)).rgb;
+  vec3 e = texture(uTexC, mat2(.6, -.8, .8, .6) * q / .8 + vec2(.63, .11)).rgb;
+  return vec3((a.r - .5) * .65 + (b.r - .5) * .22, (c.g - .5) * .55 + (b.g - .5) * .3 + (e.g - .5) * .45, a.b * .5 + b.b * .5);
+}
+vec3 floorCol(vec3 P, vec3 cn, vec4 im){
+  float base = .44 + .095 * exp(-sq((P.z - 6.) / (P.z < 6. ? 1.5 : .95)));
+  float gf = .55 + .45 * exp(-sq((P.x + 1.2) / 2.6));
+  float ao = 1. - .10 * uCorner * exp(-wdist(P) / .5);
+  float cl = (im.r - .5) * uImp;
+  return base * gf * ao * (1. + uTex * (cn.x * .24 + cn.y * .08)) * (1. + cl * .30) * (1. - uImp * .35 * im.g) * (1. + uImp * .05 * im.b)
+         * drift(P.x) * vec3(1.02, .995, .965) * (1. + cl * vec3(.05, .0, -.06));
+}
+
+/* ---------- screens: slabs of 1.5 x 2.0 m, free position and yaw ---------- */
+void scr(int i, out vec3 C, out vec3 ex, out vec3 nr){ vec4 s = uScr[i]; gW = s.w; float c = cos(s.z), sn = sin(s.z); ex = vec3(c, 0., sn); nr = vec3(sn, 0., -c); C = vec3(s.x, 0., s.y); }
+float edgeF(vec3 a, vec3 b){ vec3 c = cross(a, b); float l = length(c); return l < 1e-5 ? 0. : c.y / l * acos(clamp(dot(a, b), -1., 1.)); }
+float rectFormS(vec3 P, vec3 Cf, vec3 ex, float ws){                       // exact polygon form factor floor point -> screen
+  vec3 up = vec3(0., uBox.y, 0.), a = Cf - ex * gW * .5 * ws, b = Cf + ex * gW * .5 * ws;
+  vec3 v0 = nrm(a - P, vec3(0., 0., 1.)), v1 = nrm(b - P, vec3(0., 0., 1.)), v2 = nrm(b + up - P, vec3(0., 0., 1.)), v3 = nrm(a + up - P, vec3(0., 0., 1.));
+  return abs(edgeF(v0, v1) + edgeF(v1, v2) + edgeF(v2, v3) + edgeF(v3, v0)) / 6.2831853;
+}
+float blockF(vec3 P){                                                       // share of the sky the slabs hide from this floor point
+  float s = 0.;
+  for (int i = 0; i < 6; i++){ if (i >= uNS) break; vec3 C, ex, nr; scr(i, C, ex, nr); vec3 Cf = C + nr * DEP * .5; float dd = dot(P - Cf, nr);
+    s += rectFormS(dd < 0. ? P - 2. * dd * nr : P, Cf, ex, 1.); }
+  return min(s, .9);
+}
+vec3 spill(vec3 P, vec3 cn){                                                // the skirt: light of each screen, in its own colours, on the floor
+  float F = 0.; vec3 Lc = vec3(0.);
+  for (int i = 0; i < 6; i++){ if (i >= uNS) break; vec3 C, ex, nr; scr(i, C, ex, nr); vec3 Cf = C + nr * DEP * .5; float dd = dot(P - Cf, nr);
+    if (dd <= 0.) continue;
+    float Fi = .3 * pow(clamp(rectFormS(P, Cf, ex, uSkirtWide) / .3, 0., 1.), uSkirtFall) * (1. - smoothstep(uSkirtReach * .3, uSkirtReach, dd)) * smoothstep(0., .25, dd / max(length(P - Cf), 1e-3));
+    F += Fi; Lc += Fi * mix(uAvgLowA[i], uAvgA[i], smoothstep(0., 5., dd)); }
+  if (F <= 0.) return vec3(0.);
+  vec3 L = Lc / F; L = mix(L, vec3(dot(L, vec3(.3333))), uSkirtWhite);
+  return L * F * .6 * (1. + uTex * cn.x * .17) * uSkirt * (uSkirtDay + (1. - uSkirtDay) * uNight);
+}
+vec3 ceilSpill(vec3 P){                                                    // screens emit toward the room: the ceiling in front of them catches it
+  vec3 acc = vec3(0.);
+  for (int i = 0; i < 6; i++){ if (i >= uNS) break; vec3 C, ex, nr; scr(i, C, ex, nr); vec3 Cf = C + nr * DEP * .5;
+    if (dot(P - Cf, nr) > 0.) acc += uAvgA[i] * rectFormS(P, Cf, ex, 1.); }
+  return acc * (.1 + .9 * uNight) * uCeilRefl;
+}
+float shadowAll(vec3 P, vec3 Ld){                                           // soft shadow of the slabs from a light (penumbra grows with distance)
+  float best = 0.;
+  for (int i = 0; i < 6; i++){ if (i >= uNS) break; vec3 C, ex, nr; scr(i, C, ex, nr); float dn = dot(Ld, nr); if (abs(dn) < 1e-3) continue;
+    float t = dot(C - P, nr) / dn; if (t <= 0.) continue;
+    vec3 H = P + Ld * t; vec2 l = vec2(dot(H - C, ex), H.y); float pen = t * uSoft * .35 + .01;
+    best = max(best, smoothstep(-pen, pen, gW * .5 - abs(l.x)) * smoothstep(-pen, pen, uBox.y - l.y) * smoothstep(-pen, pen, l.y)); }
+  return best;
+}
+#define MSK(sd) (1. - smoothstep(-aa, aa, (sd)))
+float rbox(vec2 p, vec2 c, vec2 h){ vec2 d = abs(p - c) - h; return max(d.x, d.y); }     // negative inside
+vec3 backColor(vec2 l, float fp, vec3 E){                                  // rear of an LED wall: satin black cabinets, aluminium frames, vents, PSU with fan, receiving card, ports, powerCON socket, labels, rigging bars
+  float aa = max(fp, 6e-4), wp = gW, hp = uBox.y, dist0 = smoothstep(.0008, .004, aa);
+  vec2 cell = vec2(wp / max(1., floor(wp / .5 + .5)), hp / 4.);
+  vec2 q = vec2(l.x + wp * .5, l.y), id = floor(q / cell), fc = q - (id + .5) * cell, fs = fc * (.5 / cell);
+  float h1 = hash(id + 11.3), h2 = hash(id + 47.1), h3 = hash(id + 83.7);
+  float gr = hash(floor(q / .0012)), dust = vnoise(q * 11. + id * 3.) * .6 + vnoise(q * 47.) * .4;
+  vec3 c = vec3(.022, .023, .026) * (1. + (gr - .5) * .35 * (1. - dist0) + (dust - .5) * .45 + (h3 - .5) * .12);        // satin powder coat: grain, dust, cabinet-to-cabinet variation
+  float de = min(min(fc.x + cell.x * .5, cell.x * .5 - fc.x), min(fc.y + cell.y * .5, cell.y * .5 - fc.y)), topE = cell.y * .5 - fc.y;
+  vec3 al = vec3(.058, .059, .064) * (1. + .10 * sin(q.y * 1300. * (1. - dist0))) * (.8 + .5 * (1. - smoothstep(0., .02, topE)));   // brushed aluminium frame, top edge catches light
+  c = mix(c, al, MSK(de - .003) * (1. - MSK(de - .017)));
+  c *= (.15 + .85 * smoothstep(0., .003 + aa, de)) * (.6 + .4 * smoothstep(.016, .02 + aa, de));                          // gap between cabinets, shadow line inside the frame
+  float pl = rbox(fs, vec2(0.), vec2(.222));
+  c *= (1. + .35 * MSK(pl)) * (.5 + .5 * smoothstep(0., .004 + aa, abs(pl)));                                             // recessed service plate with groove
+  for (int k = 0; k < 2; k++){ float hy2 = k == 0 ? .205 : -.205; float hd = rbox(fs, vec2(0., hy2), vec2(.055, .011));   // carrying handle pockets
+    if (hd < 0.) c = vec3(.003); c += vec3(.06) * (1. - smoothstep(0., .003 + aa, abs(hd))); }
+  float vr = rbox(fs, vec2(-.12, .12), vec2(.09, .07));                                                                   // vent slots
+  if (vr < 0.){ float sx = fract((fs.x + .21) / .014); float sl = (1. - smoothstep(.17, .23 + aa / .014, abs(sx - .5))) * MSK(abs(fs.y - .12) - .058); c = mix(c * 1.5, vec3(.002), sl); }
+  if (rbox(fs, vec2(-.12, .035), vec2(.03, .012)) < 0.) c = mix(vec3(.45, .36, .02) * .5, vec3(.01), step(.5, fract((fs.x + fs.y) * 70.)));   // warning sticker
+  vec2 pc = vec2(.12, .125);                                                                                              // power supply with fan grille
+  if (rbox(fs, pc, vec2(.09, .085)) < 0.){ vec3 m = vec3(.060, .062, .067) * (1. + .1 * sin(fs.y * 900. * (1. - dist0))) * (.85 + .3 * h1);
+    float fr2 = length(fs - pc + vec2(0., .02));
+    if (fr2 < .052){ m = mix(vec3(.004), m * .9, step(.5, fract(fr2 * 110.))); if (fr2 < .012) m = vec3(.01); }
+    if (rbox(fs, pc + vec2(0., .063), vec2(.07, .012)) < 0.){ float bc = hash(vec2(floor(fs.x / .0025), id.x + id.y * 7.)); m = vec3(.38, .38, .36) * (.8 + .2 * h2); if (fs.y < pc.y + .063) m = mix(m, vec3(.03), step(.55, bc)); }   // rating label + barcode
+    c = m; for (int k = 0; k < 4; k++){ vec2 sp = vec2(k < 2 ? -.078 : .078, (k & 1) == 0 ? -.068 : .068); if (length(fs - pc - sp) < .0055) c = vec3(.12); } }
+  vec2 cc = vec2(-.135, -.11);                                                                                            // receiving card
+  if (rbox(fs, cc, vec2(.075, .095)) < 0.){ c = vec3(.011, .032, .017) * (.8 + .4 * h2); vec2 gq = (fs - cc) / .028; float hh = hash(floor(gq) + id);
+    vec2 gf = fract(gq) - .5; if (hh > .5 && abs(gf.x) < .34 && abs(gf.y) < .26) c = vec3(.006); if (hh > .85 && abs(gf.x) < .34 && abs(gf.y) < .26) c = vec3(.06) * (1. + .5 * sin(fs.x * 1500. * (1. - dist0)));
+    if (fs.y < -.188) c = mix(vec3(.011, .03, .017), vec3(.28, .19, .03), step(.5, fract(fs.x / .006)));
+    float ld = length(fs - vec2(-.19, -.05)); c += (h2 > .5 ? vec3(0., .25, .03) : vec3(.3, .04, 0.)) * (1. - smoothstep(.003, .003 + aa * 2., ld)); }
+  for (int k = 0; k < 2; k++){ vec2 rc = vec2(.105 + .07 * float(k), -.075);                                              // RJ45 data ports
+    if (rbox(fs, rc, vec2(.026, .02)) < 0.){ c = vec3(.075, .075, .08); if (rbox(fs, rc, vec2(.019, .013)) < 0.){ c = vec3(.004); if (fs.y < rc.y - .003 && fract((fs.x - rc.x + .019) / .0048) < .35) c = vec3(.25, .17, .03); } } }
+  float sr = length(fs - vec2(0., -.08));                                                                                 // powerCON socket: the cable plugs in here
+  if (sr < .036){ c = vec3(.10) * (.8 + .4 * step(.5, fract(atan(fs.y + .08, fs.x) * 12. / 6.2832))); if (sr < .030) c = vec3(.02, .06, .42) * .5; if (sr < .022) c = vec3(.003); if (sr < .022 && abs(fs.x) < .004 && fs.y > -.08) c = vec3(.07); }
+  if (rbox(fs, vec2(.15, -.195), vec2(.045, .011)) < 0.){ float tx2 = hash(vec2(floor(fs.x / .0022), id.y)); c = mix(vec3(.30, .30, .31), vec3(.04), step(.6, tx2) * step(-.2, fs.y)); }        // serial plate
+  for (int k = 0; k < 4; k++){ vec2 sp = vec2(k < 2 ? -.205 : .205, (k & 1) == 0 ? -.205 : .205); if (length(fs - sp) < .006) c = vec3(.11) * (1. - .6 * step(abs(fs.x - sp.x), .0012)); }   // plate screws
+  if (l.y > hp - .045){ c = vec3(.10, .10, .11) * (1. + .1 * sin(q.x * 900. * (1. - dist0))); if (length(vec2((fract(q.x / .25) - .5) * .25, l.y - (hp - .022))) < .008) c = vec3(.22); }   // rigging bar with bolts
+  if (l.y < .035) c = vec3(.08, .08, .085) * (1. + .1 * sin(q.x * 900. * (1. - dist0)));                                   // base plate
+  if (abs(abs(l.x) - wp * .5) < .012) c = vec3(.07, .07, .075);                                                           // side rails
+  return c * .6 * E;
+}
+vec3 topColor(vec2 l, float fp, vec3 E){                                   // top of an LED wall: cabinet tops in satin aluminium, black module bezel in front, black back plate, seams, handle recesses, rigging holes
+  float aa = max(fp, 6e-4), cw = gW / max(1., floor(gW / .5 + .5)), fu = l.x + gW * .5, id = floor(fu / cw), fc = fu - (id + .5) * cw, f = l.y, dist0 = smoothstep(.0008, .004, aa);
+  vec3 c = vec3(.30, .31, .33) * (1. + .08 * sin(l.x * 1200. * (1. - dist0)) + (hash(vec2(id, 3.)) - .5) * .08);
+  c = mix(c, vec3(.012, .012, .014), smoothstep(DEP * .5 - .016 - aa, DEP * .5 - .016 + aa, f));                       // module bezel
+  c = mix(c, vec3(.02, .021, .024), 1. - smoothstep(-DEP * .5 + .010 - aa, -DEP * .5 + .010 + aa, f));               // rear plate
+  c *= .35 + .65 * smoothstep(0., .0025 + aa, cw * .5 - abs(fc));                                                     // seam between cabinets
+  float hr = rbox(vec2(fc, f), vec2(0., -.002), vec2(.07, .009)); if (hr < 0.) c = vec3(.01); c += vec3(.08) * (1. - smoothstep(0., .002 + aa, abs(hr)));
+  for (int k = 0; k < 2; k++){ vec2 hp = vec2(fc - (k == 0 ? -.16 : .16), f - .002); if (length(hp) < .007) c = vec3(.01) + vec3(.1) * step(.005, length(hp)); }
+  return c * (.9 + .2 * vnoise(l * 120.)) * E;
+}
+vec3 sideColor(vec2 l, float fp, vec3 E, vec3 rim){                        // side of an LED wall: black LED-board stack at the front, brushed aluminium body, black back, seams between stacked cabinets, vent slots, rivets
+  float aa = max(fp, 6e-4), s = l.x, y = l.y, rowH = uBox.y * .25, ry = fract(y / rowH) * rowH, de = min(ry, rowH - ry), dist0 = smoothstep(.0008, .004, aa);
+  vec3 c = vec3(.30, .31, .33) * (1. + .07 * sin(y * 1100. * (1. - dist0)));
+  float md = smoothstep(DEP * .5 - .022 - aa, DEP * .5 - .022 + aa, s);
+  c = mix(c, vec3(.010, .012, .011) + vec3(.02, .035, .02) * step(.72, hash(floor(vec2(s, y) / .004))), md);              // components along the board edge
+  c = mix(c, vec3(.02, .021, .024), 1. - smoothstep(-DEP * .5 + .010 - aa, -DEP * .5 + .010 + aa, s));
+  c *= .30 + .70 * smoothstep(0., .0025 + aa, de);
+  if (rbox(vec2(s, ry), vec2(-.004, rowH * .5), vec2(.006, .06)) < 0.) c *= .12;                                         // vent slot
+  if (length(vec2(s + .004, ry - rowH * .2)) < .004 || length(vec2(s + .004, ry - rowH * .8)) < .004) c = vec3(.12);     // rivets
+  return c * E + rim * md * 0. + rim * exp(-(DEP * .5 - s) / .012);
+}
+float edgeNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
+float edgeMask(vec2 l){                                                     // darkens the artwork towards its edges, like an aged print: soft shade + a thin burn to black
+  if (uEdgeA + uBurnA <= 0.) return 1.;
+  float d = min(gW * .5 - abs(l.x), min(l.y, uBox.y - l.y)), w = max(uEdgeW * uBox.y, 1e-4), wb = max(uBurnW * uBox.y, 1e-4);
+  float n = (edgeNoise(l * 9.) + .5 * edgeNoise(l * 23.) - .75) * uEdgeN;          // irregular, never a perfect line
+  float t = 1. - clamp((d + n * w * .6) / w, 0., 1.), tb = 1. - clamp((d + n * wb * .6) / wb, 0., 1.);
+  return clamp((1. - uEdgeA * pow(t, max(uEdgeP, .3))) * (1. - uBurnA * tb * tb), 0., 1.);
+}
+vec3 ledColor(vec2 l, float fp){                                            // LED wall: tiles, pitch, emitters, sub-pixels, anti-moire from the pixel footprint
+  fp = max(fp, 1e-5);
+  vec2 uvA = vec2(l.x / gW + .5, l.y / uBox.y); float texH = float(textureSize(uArt, 0).y);
+  vec3 artD = textureLod(uArt, vec3(uvA, gLay), max(0., log2(max(1., fp / uBox.y * texH)))).rgb;
+  float pitch = uPitch * .001; vec2 cellN = uBox / pitch, g = uvA * cellN, cid = floor(g), cf = fract(g) - .5;
+  float pxPer = pitch / fp;
+  vec3 artC = textureLod(uArt, vec3((cid + .5) / cellN, gLay), max(0., log2(max(1., texH / cellN.y)))).rgb;
+  float vis = uLed * smoothstep(2.2, 5.5, pxPer);
+  float em = 1. - smoothstep(0., .14 + fp / pitch, length(max(abs(cf) - .26, 0.)));
+  float sub = uLed * smoothstep(7., 14., pxPer), sx = (cf.x + .5) * 3.;
+  vec3 stripe = vec3(step(sx, 1.), step(1., sx) * step(sx, 2.), step(2., sx));
+  vec3 s = mix(artD, artC * mix(vec3(1.), stripe * 2.4 + .12, sub) * em * 2.4, vis);
+  vec2 cb = vec2(l.x + gW * .5, l.y) / uTile, ed = abs(fract(cb + .5) - .5) * uTile;
+  float seam = 1. - smoothstep(0., .0014 + fp * .8, min(ed.x, ed.y));
+  return s * edgeMask(l) * (1. - .28 * seam * uLed) * (1. + (hash(floor(cb)) - .5) * .035 * uLed);
+}
+
+/* ---------- relief: Mikkelsen's derivative bump mapping ---------- */
+vec3 bumpN(vec3 N, vec3 p, float h){
+  vec3 dpx = dFdx(p), dpy = dFdy(p); float dhx = dFdx(h), dhy = dFdy(h);
+  vec3 r1 = cross(dpy, N), r2 = cross(N, dpx); float det = dot(dpx, r1);
+  vec3 g = dhx * r1 + dhy * r2; float gl = length(g), gm = abs(det) * .22;                 // slope limit: aliased grain can never flip a normal
+  if (gl > gm) g *= gm / max(gl, 1e-30);
+  return nrm(abs(det) * N - sign(det) * g, N);
+}
+float relief(vec3 n, vec3 N, vec3 L){ return clamp(dot(n, L) / max(dot(N, L), .08), .4, 2.4); }
+
+/* ---------- polished floor: wobbling mirror image of every screen, blur by roughness and travel ---------- */
+vec3 floorShine(vec3 P, vec3 d, vec3 nF, vec3 cn, vec4 im, vec2 fc){
+  vec3 r = reflect(d, nF);
+  float cosT = clamp(dot(-d, nF), 0., 1.), F = .04 + .96 * pow(1. - cosT, 2.8);
+  vec3 res = envRad(P, r) * uAmb * .3 + fin3(envWash(P, r)) * .6, accS = vec3(0.); float covS = 0., dmin = 1e9;
+  float rg = .75 + .5 * cn.z;
+  for (int i = 0; i < 6; i++){
+    if (i >= uNS) break;
+    vec3 C, ex, nr; scr(i, C, ex, nr); vec3 Cf = C + nr * DEP * .5; float dn = dot(r, nr);
+    dmin = min(dmin, abs(dot(P - Cf, nr)));
+    if (dn > -1e-3) continue;
+    float tb = dot(Cf - P, nr) / dn; if (tb <= 0.) continue;
+    vec3 H = P + r * tb; vec2 l = vec2(dot(H - Cf, ex), H.y);
+    if (abs(l.x) > gW * .5 + 2. || l.y > uBox.y + 1.) continue;
+    float rb = (uBlurNear * .012 + uBlur * .075 * tb) * rg + .001;
+    vec2 sc = vec2(rb * .3, rb * clamp(.2 / max(cosT, .08), 1., 2.5));
+    float lod = max(0., log2(max(1., rb * float(textureSize(uArt, 0).y) / uBox.y))), e = rb * .3 + 1e-3;
+    for (int k = 0; k < 6; k++){
+      float fi = float(k + 1);
+      vec2 u = vec2(fract(.7548776662 * fi + ign(fc + vec2(fi * 17., uSeed * 3. + float(i) * 5.))), fract(.5698402909 * fi + ign(fc.yx + vec2(fi * 31., uSeed * 7.))));
+      vec2 q = l + (u - .5) * 2. * sc; q.y = abs(q.y);
+      float m = smoothstep(-e, e, gW * .5 - abs(q.x)) * smoothstep(-e, e, uBox.y - q.y);
+      accS += m * textureLod(uArt, vec3(q.x / gW + .5, q.y / uBox.y, float(i)), lod).rgb / 6.; covS += m / 6.;
+    }
+  }
+  res = res * (1. - min(covS, 1.)) + accS;
+  float polish = 1. - uImp * clamp(.5 * im.b + .5 * im.g, 0., .9);
+  return res * F * uGloss * (.8 + .4 * cn.z) * polish * uRefl * (1. - smoothstep(uReflLen * .25, uReflLen, dmin));
+}
+
+/* ---------- cables: 3D curves in a data texture (x, y, radius, arc | height, depth), rubber tube shading ---------- */
+vec4 cableOne(int c, vec2 p, vec3 O, vec3 d, float dcz, float soft, bool quick, out float zc, out float radO, out float hgO, out vec2 cpO, out float bestO){
+  float best = 1e9, rad = 1., sgn = 1., sA = 0., hg = 0.; vec2 cpB = p; zc = 1e9;
+  for (int k = 0; k < 391; k++){
+    vec4 P1 = texelFetch(uCabT, ivec2(k, 2 * c), 0), P2 = texelFetch(uCabT, ivec2(k + 1, 2 * c), 0);
+    vec2 ch = P2.xy - P1.xy; float hc = clamp(dot(p - P1.xy, ch) / max(dot(ch, ch), 1e-4), 0., 1.);
+    if (length(p - P1.xy - ch * hc) > .6 * length(ch) + max(P1.z, P2.z) + 4.) continue;
+    vec4 P0 = texelFetch(uCabT, ivec2(max(k - 1, 0), 2 * c), 0), P3 = texelFetch(uCabT, ivec2(min(k + 2, 391), 2 * c), 0);
+    vec2 H1 = texelFetch(uCabT, ivec2(k, 2 * c + 1), 0).xy, H2 = texelFetch(uCabT, ivec2(k + 1, 2 * c + 1), 0).xy;
+    vec4 prev = P1;
+    for (int j = 1; j <= 8; j++){
+      float t = float(j) / 8.;
+      vec4 Q = .5 * (2. * P1 + (P2 - P0) * t + (2. * P0 - 5. * P1 + 4. * P2 - P3) * t * t + (3. * P1 - P0 - 3. * P2 + P3) * t * t * t);
+      vec2 ba = Q.xy - prev.xy, pa = p - prev.xy;
+      float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0., 1.); vec2 cp = prev.xy + ba * h;
+      float dd = length(p - cp);
+      if (dd < best){ best = dd; cpB = cp; rad = mix(prev.z, Q.z, h); sgn = p.y < cp.y ? -1. : 1.; sA = mix(prev.w, Q.w, h); vec2 hh = mix(H1, H2, (float(j - 1) + h) / 8.); hg = hh.x; zc = hh.y; }
+      prev = Q;
+    }
+  }
+  radO = rad; hgO = hg; cpO = cpB; bestO = best;
+  float sf = soft * rad * .6, cov = 1. - smoothstep(rad - .75 - sf, rad + .75 + sf, best);
+  if (cov <= 0.) return vec4(0.);
+  if (quick) return vec4(0., 0., 0., cov);
+  float u = clamp(best / max(rad, .5), 0., 1.), hz = sqrt(max(1. - u * u, 0.)), ac = sgn * u;
+  vec3 n = nrm(vec3(0., ac, hz), vec3(0., 0., 1.)), Lv = normalize(vec3(0., -.55, .83));
+  float amp = smoothstep(1.5, 4., rad);
+  float g1 = vnoise(vec2(sA * .45, ac * rad * .6)), g2 = vnoise(vec2(sA * 1.7 + 9., ac * rad * 1.9));
+  float grain = mix(.5, g1 * .6 + g2 * .4, amp);
+  float dif = max(dot(n, Lv), 0.), sp = pow(max(dot(n, normalize(Lv + vec3(0., 0., 1.))), 0.), 16. + 26. * grain) * (.45 + .9 * grain);
+  float seam = (1. - smoothstep(0., .1, abs(ac - .62))) * amp;
+  vec3 Pc = O + d * (zc / dcz);                                                              // the cable's real position in the room
+  vec3 E = vec3(uAmb) + min(fin3(washBounce(Pc, 1.)) + fin3(ceilSpill(Pc)), vec3(.35)) * uCabLight;   // black rubber never turns grey                                 // everything that lights it: ambient, washed walls, the screens
+  vec3 nw = normalize(-d * hz + vec3(0., -ac, 0.)), rr = reflect(d, nw); rr = normalize(vec3(rr.x, abs(rr.y) + .05, rr.z));
+  vec3 A = uCabCol[c];
+  float spk = sp * smoothstep(1.2, 3.5, rad) * uCabLight;                                    // a thin cable has no room for a highlight line: it stays black rubber
+  vec3 col = vec3(.004 + .008 * grain) + (A * dif * (.7 + .6 * grain) + A * .57 * seam) * E + (.05 * E + .05 * min(envWash(Pc, rr), vec3(.8)) + uAvgLow * (.015 * uNight)) * spk;   // sheen mirrors the lit walls
+  col *= 1. - .55 * smoothstep(.15, 1., ac) * exp(-hg / .05);                              // the underside of a cable lying on the floor is in its own shadow
+  return vec4(col, cov);
+}
+
+void main(){
+  vec2 fc = gl_FragCoord.xy + uJit;
+  float ypix = uRes.y - fc.y;
+  vec3 dc = normalize(vec3((fc.x - uCx) / uF, (uHy - ypix) / uF, 1.));
+  vec3 dp = vec3(dc.x, dc.y * uPC + dc.z * uPS, dc.z * uPC - dc.y * uPS);                       // look up / down
+  vec3 d = vec3(uRotC * dp.x + uRotS * dp.z, dp.y, -uRotS * dp.x + uRotC * dp.z);        // the room is rotated about the screens, the camera keeps looking at them
+  vec3 O = vec3(uCamX, uEye, uCamZ);
+  float tF = d.y < -1e-4 ? -O.y / d.y : 1e9;
+  float tC = d.y > 1e-4 ? (uHC - O.y) / d.y : 1e9;
+  float tWb = d.z > 1e-4 ? (ZW - O.z) / d.z : 1e9, tWf = d.z < -1e-4 ? (ZF - O.z) / d.z : 1e9;
+  float tWr = d.x > 1e-4 ? (uXW - O.x) / d.x : 1e9, tWl = d.x < -1e-4 ? (-uXW - O.x) / d.x : 1e9;
+  float tW = min(min(min(tWb, tWf), min(tWr, tWl)), 100.);
+  vec3 Nw = tW == tWb ? vec3(0., 0., -1.) : tW == tWf ? vec3(0., 0., 1.) : tW == tWr ? vec3(-1., 0., 0.) : vec3(1., 0., 0.);
+  vec3 Pw = O + d * tW; float hcW = (tW == tWb || tW == tWf) ? Pw.x : Pw.z;
+
+  /* nearest screen hit: front face (LED) or side faces (housing) */
+  float tS = 1e9, cS = 1.; int fS = 0, iS = 0; vec2 lS = vec2(0.);
+  for (int i = 0; i < 6; i++){
+    if (i >= uNS) break;
+    vec3 C, ex, nr; scr(i, C, ex, nr); vec3 Cf = C + nr * DEP * .5; float dn = dot(d, nr);
+    if (dn < -1e-4){ float t = dot(Cf - O, nr) / dn;
+      if (t > 0. && t < tS){ vec3 H = O + d * t; vec2 l = vec2(dot(H - Cf, ex), H.y);
+        if (abs(l.x) < gW * .5 && l.y > 0. && l.y < uBox.y){ tS = t; fS = 1; iS = i; lS = l; cS = -dn; } } }
+    if (dn > 1e-4){ vec3 Cb = C - nr * DEP * .5; float t = dot(Cb - O, nr) / dn;                          // back face
+      if (t > 0. && t < tS){ vec3 H = O + d * t; vec2 l = vec2(dot(H - Cb, ex), H.y);
+        if (abs(l.x) < gW * .5 && l.y > 0. && l.y < uBox.y){ tS = t; fS = 3; iS = i; lS = l; cS = dn; } } }
+    if (d.y < -1e-4){ float t = (uBox.y - O.y) / d.y;                                                  // top face
+      if (t > 0. && t < tS){ vec3 H = O + d * t; float u = dot(H - C, ex), bf = dot(H - C, nr);
+        if (abs(u) < gW * .5 && abs(bf) < DEP * .5){ tS = t; fS = 4; iS = i; lS = vec2(u, bf); cS = -d.y; } } }
+    for (int sg = -1; sg <= 1; sg += 2){ vec3 n = ex * float(sg); float dn2 = dot(d, n);
+      if (dn2 < -1e-4){ float t = dot(C + n * gW * .5 - O, n) / dn2;
+        if (t > 0. && t < tS){ vec3 H = O + d * t; float s = dot(H - C, nr);
+          if (abs(s) < DEP * .5 && H.y > 0. && H.y < uBox.y){ tS = t; fS = 2; iS = i; lS = vec2(s, H.y); cS = -dn2; } } } }
+  }
+
+  /* every surface is sampled on its own continuous virtual plane so texture and bump derivatives never break at edges */
+  float tv = uEye / max(abs(d.y), 1e-3);
+  vec3 Pv = vec3(O.x + d.x * tv, 0., O.z + d.z * tv);
+  vec3 cn = concrete(Pv.xz);
+  vec2 wq = (texture(uTexC, Pv.xz / 20.).rg - .5) * .05;
+  vec4 im = texture(uTexI, Pv.xz / 12. + wq);
+  float hF = ((im.a - .5) * .004 + cn.y * .0008 + cn.x * .0003) * uWave;
+  vec3 nF = bumpN(vec3(0., 1., 0.), Pv, hF);
+  float bF = .5 * (relief(nF, vec3(0., 1., 0.), uLd) + relief(nF, vec3(0., 1., 0.), uLd2));
+  float dfp = 1e9;
+  for (int i = 0; i < 6; i++){ if (i >= uNS) break; vec3 C, ex, nr; scr(i, C, ex, nr); vec3 q3 = Pv - C;
+    vec2 q = abs(vec2(dot(q3, ex), dot(q3, nr))) - vec2(gW * .5, DEP * .5); dfp = min(dfp, length(max(q, 0.)) + min(max(q.x, q.y), 0.)); }
+  float fpl = fwidth(dfp) + 1e-4;
+
+  vec2 wuv = vec2(hcW, Pw.y);
+  float wt = (texture(uTexC, wuv / 9.).r - .5) * .5 + (texture(uTexC, wuv / 2.2 + .3).g - .5) * .8 + (texture(uTexC, vec2(wuv.x / 6., wuv.y / 30.)).b - .5) * .4;
+  float hW = ((texture(uTexC, wuv / 1.8 + .3).g - .5) * .0010 + (texture(uTexC, wuv / 5.).r - .5) * .0012 + (texture(uTexC, wuv / .6).g - .5) * .0005) * uWall;
+  vec3 nW = bumpN(Nw, Pw, hW);
+  float bW = .5 * (relief(nW, Nw, nrm(vec3(uLd.x, uLd.y * .3, uLd.z), Nw)) + relief(nW, Nw, nrm(vec3(uLd2.x, uLd2.y * .3, uLd2.z), Nw)));
+  float bWash = 1. + (relief(nW, Nw, nrm(vec3(0., -1., 0.) + Nw * .14, Nw)) - 1.) * .32;                       // washers graze the wall: relief shows strongly
+
+  float tcv = (uHC - uEye) / max(abs(d.y), 1e-3); vec3 Pcv = O + d * tcv;
+  float ct = (texture(uTexC, Pcv.xz / 12. + .2).r - .5) * .7 + (texture(uTexC, mat2(.8, .6, -.6, .8) * Pcv.xz / 3.5).r - .5) * .35 + (texture(uTexC, Pcv.xz / 1.1).g - .5) * .45;
+  float fpCe = max(length(dFdx(Pcv)), length(dFdy(Pcv)));
+  float hC = ((texture(uTexC, Pcv.xz / 1.3).g - .5) * .0014 + (texture(uTexC, Pcv.xz / .45).g - .5) * .0007) * uCeil * (1. - smoothstep(.0012, .005, fpCe));
+  vec3 nC = bumpN(vec3(0., -1., 0.), Pcv, hC);
+  float db = ZW - Pcv.z, df = Pcv.z - ZF, dr = uXW - Pcv.x, dl = uXW + Pcv.x, dmn = min(min(db, df), min(dr, dl));
+  vec3 toWall = dmn == db ? vec3(0., 0., 1.) : dmn == df ? vec3(0., 0., -1.) : dmn == dr ? vec3(1., 0., 0.) : vec3(-1., 0., 0.);
+  float bC = min(relief(nC, vec3(0., -1., 0.), nrm(vec3(uLd.x, uLd.y * .6, uLd.z), vec3(0., -1., 0.))), .6);
+  float bCv = 1. + (relief(nC, vec3(0., -1., 0.), nrm(toWall + vec3(0., -.14, 0.), vec3(0., -1., 0.))) - 1.) * .6;      // the cove grazes the ceiling
+
+  float tEnv = min(min(tF, tC), tW);
+  vec3 col; float mask = 0.; float zBox = 1e9;
+  if (tS < tEnv){
+    mask = 1.; zBox = tS * dc.z;
+    gW = uScr[iS].w; gLay = float(iS);
+    if (fS == 1) col = ledColor(lS, tS * dc.z / uF / max(cS, .15));
+    else if (fS == 3) col = backColor(lS, tS * dc.z / uF / max(cS, .15), vec3(uAmb * .8 + .2) + fin3(washBounce(O + d * tS, 1.)) * .5);
+    else if (fS == 4) col = topColor(lS, tS * dc.z / uF / max(cS, .15), vec3(uAmb * .9 + .2));
+    else col = sideColor(lS, tS * dc.z / uF / max(cS, .15), vec3(uAmb * .8 + .2), uAvgLowA[iS] * .09 * uNight);
+  } else if (tEnv == tF){
+    vec3 P = O + d * tF;
+    float fpf = tF * dc.z / uF / max(abs(d.y), .05);
+    float sun = 1. - .4 * (uSh.x * shadowAll(P, uLd) + uSh.y * shadowAll(P, uLd2));
+    float ao = 1. - uContact * .5 * blockF(P);
+    col = floorCol(P, cn, im) * uAmb * sun * ao * (1. + (bF - 1.) * .7) + spill(P, cn) * .85 + floorCol(P, cn, im) * fin3(washBounce(P, 1.)) * ao + floorShine(P, d, nF, cn, im, fc);
+    col *= 1. - .35 * uContact * exp(-max(dfp, 0.) / (.008 + fpl));                         // dark line where the slabs meet the floor
+    col *= 1. - .20 * uCorner * exp(-wdist(P) / (fpf * 1.8 + 1e-4));                         // shadow gap where the wall meets the floor
+  } else if (tEnv == tC){
+    vec3 P = O + d * tC;
+    float fpc = tC * dc.z / uF / max(abs(d.y), .05), dw = wdist(P);
+    col = ceilColT(P, ct) * (uAmb * (1. + (bC - 1.) * .8) + fin3(washBounce(P, 0.)) + fin3(ceilSpill(P)))
+        + vec3(1., .85, .62) * exp(-dw / 1.3) * uCove * uLightsOn * .4 * bCv * (1. + uCeil * ct * .09);   // warm cove light along the walls
+    col *= 1. - .09 * uCorner * exp(-dw / (fpc * 1.1 + 1e-4));
+  } else {
+    vec3 P = Pw;
+    float fpw = max(tW * dc.z / uF, 1e-4);
+    float sh = 1. - .35 * (uSh.x * shadowAll(P, uLd) + uSh.y * shadowAll(P, uLd2));
+    float lvl = .92 + .12 * exp(-P.y / (.3 * uHC)) - .10 * smoothstep(.6, 1., P.y / uHC);                   // floor bounces daylight up the lower wall; the ceiling is a little darker; all scaled to the room height
+    vec3 fillW = vec3(1., .82, .6) * uWash * uLightsOn * .5 * clamp(uWashReach * 1.4 / uHC, 0., 1.) * .2;   // washer light that bounces round the room
+    col = wallColT(P, wt, hcW) * (uAmb * lvl * sh * (1. + (bW - 1.) * .6) + fillW)
+        + vec3(1., .82, .6) * washAmt(P, hcW) * uWash * uLightsOn * .5 * bWash * (1. + uWall * wt * .06);  // warm wall washers, grazing light
+    col *= 1. + uCorner * (.05 * exp(-P.y / (fpw * 1.2)) - .09 * exp(-max(uHC - P.y, 0.) / (fpw * 1.1)));
+  }
+
+  if (ypix > uCabY.x && ypix < uCabY.y){                                                    // cables: in front of walls and floor, depth-tested against the screens
+    float hTop = -1.;
+    bool onFloorPix = (tEnv == tF) && (tS >= tEnv);
+    float Fr = .04 + .96 * pow(1. - abs(d.y), 5.);                                          // how mirror-like the floor is at this viewing angle
+    vec2 away = -(uLd.xz * uSh.x + uLd2.xz * uSh.y);                                        // the way shadows fall
+    for (int c = 0; c < 18; c++){
+      if (c >= uCabN) break;
+      vec2 pp = vec2(fc.x, ypix); vec4 bb = uCabBox[c]; if (pp.x < bb.x || pp.x > bb.z || pp.y < bb.y || pp.y > bb.w) continue;
+      float zc, rd, hg, bst; vec2 cp;
+      vec4 cb = cableOne(c, pp, O, d, dc.z, 0., false, zc, rd, hg, cp, bst);
+      if (onFloorPix && bst < 1e8){
+        float zz = max(zc, .3), rW = rd * zz / uF, grounded = 1. - smoothstep(rW * .8, rW * 2.2, max(hg - rW, 0.)), dd2 = max(bst - rd, 0.);     // grounded: lying on the floor, not hanging
+        col *= 1. - .34 * exp(-dd2 / max(rd * .7, .6)) * (1. - smoothstep(rd * 2.5, rd * 4.5 + 3., dd2)) * grounded * (.45 + .55 * min(uAmb, 1.));   // contact shadow only: tight, soft, hugging the cable
+        float off = 2. * uF * max(hg, 1e-4) / zz;                                                    // mirror image in the polished floor
+        if (grounded > .01 && bst < off + 2. * rd + 10.){ float z2, r2, h2, b2; vec2 c2; vec4 cr = cableOne(c, pp - vec2(0., off), O, d, dc.z, 1., true, z2, r2, h2, c2, b2);
+          col = mix(col, uCabCol[c] * (.25 + .6 * uAmb) + .004, Fr * .8 * cr.a * grounded * uCabRefl); }
+      }
+      if (cb.a > 0. && zc < zBox && zc < tEnv * dc.z * 1.015 + .03 && hg >= hTop - .003){ col = mix(col, cb.rgb, cb.a); if (cb.a > .5) hTop = max(hTop, hg); }
+    }
+  }
+  if (mask < .5){                                                                           // light that emanates from the screens (not wall lighting)
+    vec3 gsum = vec3(0.);
+    for (int i = 0; i < 6; i++){ if (i >= uNS) break; float a1 = -1e9, a2 = -1e9;
+      for (int e = 0; e < 4; e++){ vec4 E = uEdge[i * 4 + e]; float v = dot(vec2(fc.x, ypix) - E.xy, E.zw); if (v > a1){ a2 = a1; a1 = v; } else if (v > a2) a2 = v; }
+      float dp = length(max(vec2(a1, a2), 0.)) / (uRes.y * uGlowSize);                  // true distance to the quad: rounded corners
+      gsum += uAvgA[i] * (exp(-dp / .03) * .10 + .06 / (1. + sq(dp / .08)) + .035 / (1. + sq(dp / .32)) + .012 / (1. + sq(dp / 1.1))); }
+    col += gsum * uGlow * (.12 + .88 * uNight) * (3. / max(float(uNS), 3.));          // core + scattering tails, each screen in its own colours
+  }
+  if (any(isnan(col)) || any(isinf(col)) || isnan(mask)){ col = vec3(0.); mask = -1000.; }        // a bad sample is flagged (not painted black): the final pass leaves it out of the average
+  o = vec4(min(col, vec3(40.)), mask);
+}
+</script>
+
+<script id="fs2" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+uniform sampler2D uAcc, uAcc2; uniform float uBright, uScale, uMix;
+out vec4 o;
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+vec4 fixA(vec4 t){ if (t.a < -2.){ float f = clamp(-t.a / 1000., 0., 1.); t.rgb = f < .9 ? t.rgb / (1. - f) : vec3(-1.); t.a = 0.; } return t; }
+vec3 tm(vec3 c){ vec3 x = max(c - .8, 0.); return min(c, vec3(.8)) + .2 * (1. - exp(-x / .2)); }
+vec3 enc(vec3 c){ c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+vec3 disp(sampler2D S, ivec2 q0){
+  vec4 a = fixA(texelFetch(S, q0, 0)); a.rgb *= uScale;
+  if (a.r < 0.){                                                            // every sample here was bad: borrow from the neighbours
+    vec3 s3 = vec3(0.); float k4 = 0.;
+    for (int j = 0; j < 4; j++){ ivec2 dq = j == 0 ? ivec2(2, 0) : j == 1 ? ivec2(-2, 0) : j == 2 ? ivec2(0, 2) : ivec2(0, -2);
+      vec4 t4 = fixA(texelFetch(S, q0 + dq, 0)); if (t4.r >= 0.){ s3 += t4.rgb; k4 += 1.; } }
+    a = vec4(k4 > 0. ? s3 / k4 * uScale : vec3(0.), 0.); }
+  if (any(isnan(a)) || any(isinf(a))) a = vec4(0.);
+  return mix(tm(a.rgb * uBright), min(a.rgb, 1.), clamp(a.a, 0., 1.));
+}
+void main(){
+  ivec2 q0 = ivec2(gl_FragCoord.xy);
+  vec3 c = disp(uAcc, q0);
+  if (uMix > 0.) c = mix(c, disp(uAcc2, q0), uMix);
+  vec2 q = gl_FragCoord.xy;
+  o = vec4(enc(c) + (ign(q) + ign(q + 91.7) - 1.) / 255., 1.);
+}
+</script>
+
+<script>
+const Q = new URLSearchParams(location.search);
+const EMBED = Q.has('embed'), ADMIN = Q.has('admin') && !EMBED;
+let SAFE = null, sentDone = false;   // SAFE: the free band of the page that embeds the room (css px): the screen is kept inside it
+const CFG = { res: 1.25 };   // render sharpness: pixels drawn per screen pixel (1 = smooth on an iPad, 2 = sharpest but about 4 times heavier)
+let nextRefine = 0, strip = 0, BAKE = null, BAKING = false, bakeStop = false, BAKE_S = 8;   // BAKE: draw at an exact picture size instead of the window size
+const TM = { light: 0, dark: 1 };   // time of day of the room in the page's light and dark mode (set in the panel, saved with the settings)
+/* On the site the room keeps TWO finished pictures: one for light mode, one for dark mode. The button fades between them at full quality, nothing is re-drawn during the fade. */
+let rs = 0, vis = 0, nS = [0, 0], fadeFrom = 0, fadeTo = 0, fadeT0 = 0, fadeMs = 0, RT = null; var accTex2 = null, fbo2 = null;
+const CAM = { x: 0, y: 1, z: 0, yaw: 0, pitch: 0 }; let cabDense = [], cabBoxArr = new Float32Array(72);
+const CABN = ['Black', 'White', 'Red', 'Blue', 'Orange', 'Yellow', 'Green', 'Silver'], CABCOL = [[.014, .014, .015], [.60, .60, .58], [.50, .012, .012], [.012, .05, .50], [.62, .15, .008], [.65, .52, .015], [.015, .38, .035], [.42, .43, .46]];
+let ZF = -16;                                                                    // the front wall moves back when the camera is pushed back, so the distance slider always works
+const HP = 2.0, DEP = .09, ZW = 11.2, DEG = Math.PI / 180;          // screen 1.5 x 2.0 m, 65 mm deep; back wall 11.2 m from the camera
+const defSc = i => ({ x: 0, z: 0, yaw: 0, cabCount: 1, cabDir: .9, cabX: .55, cabConn: .55, cabSag: .5, cabChaos: .7, cabSlack: .35, cabSeed: 7 + i * 11, cabThick: .009, cabSpread: .05, cabC0: 0, cabC1: 0, cabC2: 0 });
+const P = { t: 0, n: 1, rot: 0, boxFrac: .70, cy: .575, roomH: 3.0, roomW: 24, gap: 3.52, dist: 0, eye: 1.0, black: 0,
+  lights: 1, wash: .9, washReach: .9, scallop: .6, cove: .8,
+  edge: 0, edgeW: .12, edgeP: 2, edgeN: 0, burn: 0, burnW: .02,
+  led: .8, pitch: 3.9, tile: 250, glow: .7, glowSize: 1,
+  skirt: 4, skirtReach: 6, skirtWide: 1, skirtFall: 1, skirtDay: .1, skirtWhite: 0,
+  lightX: -.55, lightY: .55, shadow: 1, lightX2: .55, lightY2: .55, shadow2: 1, soft: .5, contact: 1, corner: 1,
+  refl: 1, reflLen: 6, blurNear: .25, blur: 1, gloss: .5, wave: .3,
+  camX: 0, sym: 0, center: 0, autoRow: 1, rowGap: .8, tex: 1.5, imp: .8, wall: 1, ceil: 1, ceilRefl: 1, cabLight: .6, cabRefl: 1, bright: 1, art: Q.get('art') === '1' ? 1 : 0, sc: [defSc(0), defSc(1), defSc(2), defSc(3), defSc(4), defSc(5)] };
+function preset(n) { for (let i = 0; i < 6; i++) { const m = (n - 1) / 2; P.sc[i].x = P.autoRow ? 0 : n === 1 ? 0 : n === 2 ? (i ? 1.15 : -1.15) : (i - m) * 2.3; P.sc[i].yaw = n === 1 ? 0 : n === 2 ? (i ? -12 : 12) : (m ? -16 * (i - m) / m : 0); if (i >= n) { P.sc[i].x = 0; P.sc[i].yaw = 0; } } }
+if (Q.get('n')) { P.n = Math.min(3, +Q.get('n')); preset(P.n); }
+for (const k in P) if (typeof P[k] === 'number' && Q.has(k)) P[k] = +Q.get(k);
+Q.forEach((v, k) => { const m = /^s(\d)_(\w+)$/.exec(k); if (m && P.sc[+m[1]]) P.sc[+m[1]][m[2]] = +v; });
+const KEYS = [[0, 1, 1, 1, 1], [.28, 1, .84, .66, .72], [.52, .62, .74, 1, .32], [.78, .24, .3, .52, .07], [1, .12, .16, .3, .03]];   // [t, tint rgb, level]: day, golden hour, blue hour, night
+
+const cv = document.getElementById('gl'), gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (EMBED) try { parent.postMessage({ t: 'failed' }, '*'); } catch (x) {} });
+cv.addEventListener('webglcontextrestored', () => { if (EMBED) location.reload(); else try { localStorage.bakeLog = 'The graphics chip stopped and came back. Reload this page before baking again. Anything not yet saved was lost.'; } catch (e) {} });   // every GL object died with the context: a clean reload is the only safe rebuild
+if (!gl) document.body.insertAdjacentHTML('beforeend', '<p style="color:#fff;font:16px sans-serif;padding:20px">WebGL2 is not available in this browser.</p>');
+const half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+const mkShader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
+const VS = '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}';
+function prog(id) { const p = gl.createProgram(); gl.attachShader(p, mkShader(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mkShader(gl.FRAGMENT_SHADER, document.getElementById(id).textContent.trim()));
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p)); return p; }
+const P1 = prog('fs'), P2 = prog('fs2'), U1 = {}, U2 = {};
+['uRes', 'uJit', 'uBox', 'uCabY', 'uSh', 'uF', 'uHy', 'uCx', 'uHC', 'uZB', 'uEye', 'uNight', 'uSkirt', 'uGlow', 'uRefl', 'uBlur', 'uGloss', 'uTex', 'uSeed', 'uReflLen', 'uBlurNear', 'uWall', 'uCeil', 'uImp', 'uCorner', 'uWave', 'uSoft', 'uContact', 'uLed', 'uPitch',
+ 'uSkirtReach', 'uSkirtWide', 'uSkirtFall', 'uSkirtDay', 'uSkirtWhite', 'uGlowSize', 'uTile', 'uRotC', 'uRotS', 'uXW', 'uWash', 'uWashReach', 'uScallop', 'uCove', 'uLightsOn', 'uDist', 'uCeilRefl', 'uCabLight', 'uCabRefl', 'uZF', 'uCamX', 'uCamZ', 'uPC', 'uPS', 'uCabCol', 'uCabBox', 
+ 'uLd', 'uLd2', 'uAvg', 'uAvgLow', 'uAvgA', 'uAvgLowA', 'uAmb', 'uNS', 'uCabN', 'uScr', 'uEdge', 'uArt', 'uTexC', 'uTexI', 'uCabT', 'uEdgeA', 'uEdgeW', 'uEdgeP', 'uEdgeN', 'uBurnA', 'uBurnW'].forEach(n => U1[n] = gl.getUniformLocation(P1, n));
+['uAcc', 'uAcc2', 'uMix', 'uBright', 'uScale'].forEach(n => U2[n] = gl.getUniformLocation(P2, n));
+
+/* ---- periodic noise toolkit (textures tile seamlessly) ---- */
+const hs = (x, y, s) => { let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+const md = (a, p) => ((a % p) + p) % p;
+const pn = (x, y, px, py, s) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hs(md(ix, px), md(iy, py), s), b = hs(md(ix + 1, px), md(iy, py), s), c = hs(md(ix, px), md(iy + 1, py), s), d = hs(md(ix + 1, px), md(iy + 1, py), s);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy; };
+const fb = (u, v, per, oct, s) => { let r = 0, a = .5, p = per; for (let k = 0; k < oct; k++) { r += a * pn(u * p, v * p, p, p, s + k); p *= 2; a *= .5; } return r / (1 - Math.pow(.5, oct)); };
+const cl01 = (x, lo, hi) => Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
+function upload(unit, S, data) {
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, data); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+}
+/* concrete / plaster base: R mottling, G fine grain + pores, B trowel / roughness */
+(function () {
+  const S = 512, data = new Uint8Array(S * S * 4), g0 = new Float32Array(S * S), G = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) g0[i] = hs(i % S, (i / S) | 0, 21);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) s += g0[md(y + j, S) * S + md(x + i, S)]; G[y * S + x] = Math.min(1, Math.max(0, .5 + (s / 9 - .5) * 3)); }
+  let rs = 12345; const rnd = () => (rs = (Math.imul(rs, 1664525) + 1013904223) | 0, (rs >>> 0) / 4294967296);
+  for (let k = 0; k < 1100; k++) { const cx = rnd() * S, cy = rnd() * S, r = 1 + rnd() * 1.8, dk = .25 + rnd() * .3;
+    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const f = Math.max(0, 1 - Math.hypot(i, j) / r); if (f > 0) { const id = md(Math.floor(cy) + j, S) * S + md(Math.floor(cx) + i, S); G[id] = Math.min(G[id], .5 - dk * f); } } }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, o = (y * S + x) * 4;
+    const s = fb(u, v, 4, 6, 0), b = fb(u, v, 8, 4, 30), st = pn(u * 64, v * 6, 64, 6, 9);
+    data[o] = Math.min(255, s * 1.05 * 255); data[o + 1] = G[y * S + x] * 255; data[o + 2] = Math.min(255, (.6 * b * 1.05 + .4 * st) * 255); data[o + 3] = 255;
+  }
+  upload(1, S, data);
+})();
+/* floor imperfections, fine and flat: R subtle tonal drift, G sparse hairline cracks, B small polish patches + scuffs, A relief of short trowel strokes and crack lips */
+(function () {
+  const S = 512, data = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, o = (y * S + x) * 4;
+    const tone = Math.min(1, Math.max(0, .5 + (fb(u, v, 8, 4, 40) - .5) * 1.1 + (fb(u, v, 24, 2, 45) - .5) * .5));
+    const n1 = fb(u + .06 * fb(u, v, 2, 2, 50), v, 3, 2, 60), ridge = 1 - Math.abs(2 * n1 - 1);
+    const crack = Math.pow(ridge, 150) * cl01(fb(u, v, 2, 3, 70), .56, .62);
+    const scuff = cl01(pn(u * 48, v * 4, 48, 4, 80) * pn(u * 5, v * 5, 5, 5, 81), .3, .5), patch = cl01(fb(u, v, 10, 3, 85), .56, .74);
+    const warp = fb(u, v, 6, 2, 90), stroke = pn(u * 40 + warp * 2.5, v * 7 - warp * 2, 40, 7, 91);
+    const h = .5 + .12 * (stroke - .5) - .5 * crack;
+    data[o] = tone * 255; data[o + 1] = crack * 255; data[o + 2] = Math.min(1, patch * .6 + scuff * .5) * 255; data[o + 3] = Math.min(1, Math.max(0, h)) * 255;
+  }
+  upload(3, S, data);
+})();
+
+/* ---- artwork texture (sRGB, mip-mapped); blank white by default ---- */
+const tex = gl.createTexture(); let dirty = true;
+const AN = 1536, ART = Array.from({ length: 6 }, () => ({ asp: .75, avg: [1, 1, 1], low: [1, 1, 1] }));   // one 1536 px layer per screen; each screen takes its own image's proportions
+var W = 1, H = 1, pr = 1, Wd = 1, Hd = 1, f = 1, hy = 1, wp = 1.5, ROWX = [0, 0, 0, 0, 0, 0], WPS = [1.5, 1.5, 1.5, 1.5, 1.5, 1.5], ZB = ZW - 3.52, D = ZW - 3.52, cabTot = 1, cabY = [0, 0], accTex = null, fbo = null, accW = 0, accH = 0, cabTex = null;
+const edges = new Float32Array(96);
+function initArt() {
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.SRGB8_ALPHA8, AN, AN, 3);
+  const c = document.createElement('canvas'); c.width = c.height = AN; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, AN, AN);
+  for (let l = 0; l < 3; l++) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, AN, AN, 1, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+function setArt(i, img) {                                                   // img: any image/canvas; null = blank white
+  const w = img ? img.width : 600, h = img ? img.height : 800;
+  const c = document.createElement('canvas'); c.width = c.height = AN; const x = c.getContext('2d');
+  if (img) { x.translate(0, AN); x.scale(1, -1); x.drawImage(img, 0, 0, AN, AN); } else { x.fillStyle = '#fff'; x.fillRect(0, 0, AN, AN); }        // stretched to the square layer: the screen has the image's own shape, so it reads back exactly
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, AN, AN, 1, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  const c2 = document.createElement('canvas'); c2.width = c2.height = 16; const x2 = c2.getContext('2d', { willReadFrequently: true }); if (img) x2.drawImage(img, 0, 0, 16, 16); else { x2.fillStyle = '#fff'; x2.fillRect(0, 0, 16, 16); }
+  const d = x2.getImageData(0, 0, 16, 16).data, avg = [0, 0, 0], low = [0, 0, 0];
+  for (let k = 0; k < d.length; k += 4) { const row = ((k / 4) / 16) | 0; for (let q = 0; q < 3; q++) { const v = Math.pow(d[k + q] / 255, 2.2); avg[q] += v / 256; if (row >= 10) low[q] += v / 96; } }
+  ART[i] = { asp: w / h, avg, low }; window.__artLoaded = (window.__artLoaded | 0) + 1; fit();
+}
+
+/* ---- camera maths: the room is rotated about the screens; points are brought back into the camera frame ---- */
+
+function setCam() { const r = P.rot * DEG; CAM.x = -Math.sin(r) * D + P.camX * Math.cos(r); CAM.z = ZB - Math.cos(r) * D - P.camX * Math.sin(r); CAM.y = P.eye;
+  { const XW = P.roomW / 2; CAM.x = Math.max(-(XW - .4), Math.min(XW - .4, CAM.x)); CAM.z = Math.max(ZF + .4, Math.min(ZW - .4, CAM.z)); }   // never out of the room
+  CAM.yaw = r; CAM.pitch = 0; }
+function proj(X, Y, Z) { const c = Math.cos(CAM.yaw), s = Math.sin(CAM.yaw), cp = Math.cos(CAM.pitch), sp = Math.sin(CAM.pitch), vx = X - CAM.x, vy = Y - CAM.y, vz = Z - CAM.z, xc = c * vx - s * vz, z0 = s * vx + c * vz, yc = vy * cp - z0 * sp, zc = vy * sp + z0 * cp; return [Wd / 2 + f * xc / zc, hy - f * yc / zc, zc]; }
+const yawOf = S => P.center ? -P.rot : S.yaw;                                   // centered mode: every screen stays flat to the camera
+const scrFrame = S => { const i = Math.max(0, P.sc.indexOf(S)), th = yawOf(S) * DEG, cz = ZB + DEP / 2 + S.z; return { th, cs: Math.cos(th), sn: Math.sin(th), cx: S.x + ROWX[i], cz, w: WPS[i] }; };
+
+/* ---- cables: seeded 3D curves per screen. Plugged into the BACK face, hanging with weight, lying on the floor behind the screen, leaving the frame on the chosen side ---- */
+function genCables() {
+  let total = 0; cabDense = [];
+  const frames = []; for (let i = 0; i < P.n; i++) frames.push(scrFrame(P.sc[i]));
+  const wx0 = -P.roomW / 2, wx1 = P.roomW / 2, wz0 = ZF, wz1 = ZW, ST = .03, LEN = 26, NEAR = .45, lerp = (p, q, t) => ({ X: p.X + (q.X - p.X) * t, Y: p.Y + (q.Y - p.Y) * t, Z: p.Z + (q.Z - p.Z) * t, r: p.r + (q.r - p.r) * t });
+  for (let si = 0; si < P.n; si++) {
+    const wp = WPS[si];
+    const S = P.sc[si], F = frames[si], nC = Math.max(1, Math.min(3, Math.round(S.cabCount))), side = S.cabDir >= 0 ? 1 : -1, dm = Math.abs(S.cabDir);
+    for (let c = 0; c < nC && total < 18; c++, total++) {
+      let a = (Math.imul(Math.round(S.cabSeed) + 1, 2654435761) >>> 0) || 1, b2 = (Math.imul(Math.round(S.cabSeed) * 31 + c * 977 + 5, 2246822519) >>> 0) || 1;
+      const R1 = () => { a = (Math.imul(a ^ (a >>> 15), 2246822519) + 374761393) >>> 0; a ^= a >>> 13; return (a >>> 0) / 4294967296; };
+      const R2 = () => { b2 = (Math.imul(b2 ^ (b2 >>> 15), 2246822519) + 374761393) >>> 0; b2 ^= b2 >>> 13; return (b2 >>> 0) / 4294967296; };
+      const ch = S.cabChaos, r0 = S.cabThick * (1 - .12 * c), b0 = DEP * .5 + .08 + c * .012, hm = r0 * 1.25 + .006, W2 = (u, b) => [F.cx + F.cs * u - F.sn * b, F.cz + F.sn * u + F.cs * b];
+      const nCol = Math.max(1, Math.round(wp / .5)), CW = wp / nCol, CH = HP / 4;                       // the sockets sit one per cabinet, as drawn on the back
+      const colB = Math.round((Math.max(-1, Math.min(1, S.cabX)) * wp * .5 * .85 + wp / 2) / CW - .5), col = Math.max(0, Math.min(nCol - 1, colB + side * c));
+      const row = Math.max(0, Math.min(3, Math.floor(S.cabConn * HP / CH))), u0 = -wp / 2 + (col + .5) * CW, yC = (row + .5) * CH - .08;
+      const nh = 24, Rb = .05 + S.cabSag * (.12 + .35 * yC), dense = [];
+      /* the cable is a physical object in the room: it hangs from the plug, lies on the floor, and slides along walls and around other screens */
+      const LP = .05, elb = .012, bH = DEP * .5 + LP, pr = r0 * 2.6;                                    // L-shaped plug: straight into the socket, right-angle elbow, cable leaves pointing down
+      const addP = (u, y, bb, r) => { const [X0, Z0] = W2(u, bb); dense.push({ X: X0, Y: y, Z: Z0, r }); };
+      for (let k = 0; k <= 6; k++) addP(u0, yC, DEP * .5 + (LP - elb) * k / 6, pr);                       // straight insert into the socket
+      for (let k = 1; k <= 6; k++) { const an = k / 6 * Math.PI / 2; addP(u0, yC - elb + elb * Math.cos(an), DEP * .5 + LP - elb + elb * Math.sin(an), pr); }   // the elbow: a quarter circle
+      for (let k = 1; k <= 10; k++) addP(u0, yC - elb - .06 * k / 10, bH, k >= 8 ? pr - (pr - r0 * 1.2) * (k - 7) / 3 : pr);                       // plug body pointing down, then the strain relief
+      const yH = yC - elb - .06;
+      for (let k = 1; k <= nh; k++) { const t = k / nh, u = u0 + side * Rb * (1 - Math.cos(t * Math.PI / 2)), y = Math.max(r0, yH * (1 - Math.sin(t * Math.PI / 2))), [X, Z] = W2(u, bH); dense.push({ X, Y: y, Z, r: r0 }); }   // hangs straight down, then bends out onto the floor
+      const hit = (nx, nz, px, pz) => {
+        if (nx < wx0 + hm) return { n: [1, 0], tv: [0, 1] }; if (nx > wx1 - hm) return { n: [-1, 0], tv: [0, 1] };
+        if (nz < wz0 + hm) return { n: [0, 1], tv: [side, 0] }; if (nz > wz1 - hm) return { n: [0, -1], tv: [side, 0] };
+        for (const G of frames) {                                              // each screen: its slab plus a strip of floor in front of it that stays clear (nobody lays cable across the work)
+          const dx = nx - G.cx, dz = nz - G.cz, u = dx * G.cs + dz * G.sn, b = -dx * G.sn + dz * G.cs, hu = G.w / 2 + hm + .3;
+          if (Math.abs(u) < hu && b > -(DEP / 2 + 1.1) && b < DEP / 2 + hm) {
+            const pdx = px - G.cx, pdz = pz - G.cz, pu = pdx * G.cs + pdz * G.sn, pb = -pdx * G.sn + pdz * G.cs;
+            if (Math.abs(pu) >= hu) { const g = pu >= 0 ? 1 : -1; return { n: [G.cs * g, G.sn * g], tv: [-G.sn, G.cs] }; }   // came from the end: go round the BACK
+            const g = pb >= 0 ? 1 : -1; return { n: [-G.sn * g, G.cs * g], tv: [side * G.cs, side * G.sn] };
+          }
+        }
+        return null;
+      };
+      const walk = (X, Z, mx2, mz2) => {                                      // last resort if the cable is already touching something: slide along it
+        for (let it = 0; it < 4; it++) {
+          const nx = X + mx2 * ST, nz = Z + mz2 * ST, v = hit(nx, nz, X, Z); if (!v) return [nx, nz];
+          const dn = mx2 * v.n[0] + mz2 * v.n[1]; if (dn < 0) { mx2 -= dn * v.n[0]; mz2 -= dn * v.n[1]; }
+          const l = Math.hypot(mx2, mz2);
+          if (l < .3) { const t = [-v.n[1], v.n[0]], sg = Math.sign(mx2 * t[0] + mz2 * t[1]) || Math.sign(v.tv[0] * t[0] + v.tv[1] * t[1]) || 1; mx2 = t[0] * sg; mz2 = t[1] * sg; } else { mx2 /= l; mz2 /= l; }
+        }
+        return [X, Z];
+      };
+      const wrap = a2 => { while (a2 > Math.PI) a2 -= 2 * Math.PI; while (a2 < -Math.PI) a2 += 2 * Math.PI; return a2; };
+      const probe = (X, Z, ps) => { for (const L of [.12, .3, .55]) { const v = hit(X + Math.cos(ps) * L, Z + Math.sin(ps) * L, X, Z); if (v) return v; } return null; };
+      let [X, Z] = W2(u0 + side * (nh ? Rb : .02), bH); X = Math.min(wx1 - hm, Math.max(wx0 + hm, X)); Z = Math.min(wz1 - hm, Math.max(wz0 + hm, Z));
+      const mgx = .12 * Wd, mgy = .12 * Hd, hid = (x, z) => { const q = proj(x, .01, z); return !(q[2] > .4 && q[0] > -mgx && q[0] < Wd + mgx && q[1] > -mgy && q[1] < Hd + mgy); };
+      let T = null, bestC = 1e18, T2 = null, bestC2 = 1e18; const dir0 = [F.cs * side, F.sn * side];
+      const tryT = (x, z) => { const vx = x - X, vz = z - Z, dd = Math.hypot(vx, vz); if (dd < 2) return; const cost = dd * (1 + 1.2 * (1 - (vx * dir0[0] + vz * dir0[1]) / dd));
+        if (hid(x, z)) { if (cost < bestC) { bestC = cost; T = [x, z]; } } else if (cost < bestC2) { bestC2 = cost; T2 = [x, z]; } };
+      for (let x = wx0 + hm; x <= wx1 - hm + 1e-6; x += 1.5) { tryT(x, wz0 + hm); tryT(x, wz1 - hm); }
+      for (let z = wz0 + hm; z <= wz1 - hm + 1e-6; z += 1.5) { tryT(wx0 + hm, z); tryT(wx1 - hm, z); }
+      if (!T) T = T2 || [wx1 - hm, Z];
+      /* the cable is laid as a smooth wave: the hand's route (corners rounded) plus a sinusoidal swing whose amplitude and wavelength drift slowly, so it can never kink */
+      const slack = S.cabSlack, frs = frames.slice(0, P.n), sm01 = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+      const rowBack = Math.max(...frs.map(G => G.cz + G.w / 2 * Math.abs(G.sn) + DEP / 2));
+      let A0 = (.10 + .70 * slack) * (.7 + .3 * Math.min(ch, 2)) * (.9 + .2 * R1());
+      const zLane = Math.min(ZW - A0 * 1.2 - .6, rowBack + .35 + A0 * 1.25 + c * .1); A0 = Math.max(0, Math.min(A0, zLane - rowBack - .2, ZW - .25 - zLane));
+      const xEnd0 = side > 0 ? Math.min(wx1 - 1.5, Math.max(...frs.map(G => G.cx + G.w / 2 * Math.abs(G.cs))) + 1.4) : Math.max(wx0 + 1.5, Math.min(...frs.map(G => G.cx - G.w / 2 * Math.abs(G.cs))) - 1.4);
+      const tx = F.cs * side, tz = F.sn * side, Wa = [X + tx * .7, Z + tz * .7], Wb = [Wa[0] + tx * 1.0, Math.max(zLane, Wa[1])], xEnd = side > 0 ? Math.max(xEnd0, Wb[0] + .6) : Math.min(xEnd0, Wb[0] - .6);
+      let route = [[X, Z], Wa, Wb, [xEnd, zLane], T];
+      for (let it = 0; it < 4; it++) { const o = [route[0]]; for (let i = 0; i < route.length - 1; i++) { const pa = route[i], pb = route[i + 1]; o.push([.75 * pa[0] + .25 * pb[0], .75 * pa[1] + .25 * pb[1]], [.25 * pa[0] + .75 * pb[0], .25 * pa[1] + .75 * pb[1]]); } o.push(route[route.length - 1]); route = o; }
+      const cum = [0]; for (let i = 1; i < route.length; i++) cum.push(cum[i - 1] + Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]));
+      const lam0 = 3.4 - .8 * slack, ph0 = R1() * 6.283, p1 = R1() * 6.283, p2 = R1() * 6.283, amp2 = .92 + .16 * R2(); let seg = 1, phase = ph0 + (R2() - .5) * .5;
+      for (let sd = ST; sd <= cum[cum.length - 1]; sd += ST) {
+        while (seg < cum.length - 1 && cum[seg] < sd) seg++;
+        const t = (sd - cum[seg - 1]) / Math.max(cum[seg] - cum[seg - 1], 1e-6), cx = route[seg - 1][0] + (route[seg][0] - route[seg - 1][0]) * t, cz = route[seg - 1][1] + (route[seg][1] - route[seg - 1][1]) * t;
+        let ux = route[seg][0] - route[seg - 1][0], uz = route[seg][1] - route[seg - 1][1]; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+        phase += 6.283 * ST / (lam0 * (1 + .22 * Math.sin(6.283 * sd / 11.7 + p2)));
+        const ramp = sm01(0, 1.6, sd - .3); let lat = (A0 * amp2 * (1 + .3 * Math.sin(6.283 * sd / 7.3 + p1)) * Math.sin(phase) + c * S.cabSpread) * ramp;
+        let px = cx - uz * lat, pz = cz + ux * lat;
+        for (let k = 0; k < 4 && hit(px, pz, cx, cz); k++) { lat *= .5; px = cx - uz * lat; pz = cz + ux * lat; }
+        dense.push({ X: px, Y: r0, Z: pz, r: r0, fl: 1 });
+      }
+      for (let pass = 0; pass < 8; pass++) {                              // relax the whole curve: neighbours pull each other straight, so no angle can survive
+        const Xs = dense.map(p => p.X), Zs = dense.map(p => p.Z), Ys = dense.map(p => p.Y);
+        for (let i = 3; i < dense.length - 1; i++) { const p = dense[i]; p.X = (Xs[i - 1] + 2 * Xs[i] + Xs[i + 1]) / 4; p.Z = (Zs[i - 1] + 2 * Zs[i] + Zs[i + 1]) / 4; if (!p.fl) p.Y = (Ys[i - 1] + 2 * Ys[i] + Ys[i + 1]) / 4; }
+      }
+      cabDense[total] = dense;
+    }
+  }
+  { /* a cable is as thick as it is: where two cross, the later one rides up over the earlier one */
+    const cell = .06, grid = new Map(), key = (x, z) => Math.floor(x / cell) * 100003 + Math.floor(z / cell);
+    cabDense.forEach((dn, ci) => dn.forEach((p, i) => {
+      if (!p.fl) return; let lift = 0; const cx = Math.floor(p.X / cell), cz = Math.floor(p.Z / cell);
+      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) { const arr = grid.get((cx + ox) * 100003 + (cz + oz)); if (!arr) continue;
+        for (const q of arr) { if (q.ci === ci && i - q.i < 30) continue; const dd = Math.hypot(p.X - q.p.X, p.Z - q.p.Z), R = p.r + q.p.r; if (dd < R) lift = Math.max(lift, q.p.Y - q.p.r + Math.sqrt(R * R - dd * dd)); } }
+      p.lift = lift; const k = key(p.X, p.Z); (grid.get(k) || grid.set(k, []).get(k)).push({ ci, i, p });
+    }));
+    cabDense.forEach(dn => { for (let pass = 0; pass < 3; pass++) { const L = dn.map(p => p.lift || 0); for (let i = 1; i < dn.length - 1; i++) if (dn[i].fl) dn[i].lift = (L[i - 1] + 2 * L[i] + L[i + 1]) / 4; } dn.forEach(p => { if (p.fl) p.Y = p.r + (p.lift || 0); }); });
+  }
+  cabTot = total; uploadCables();
+}
+function uploadCables() {                                                   // project the world-space cables for the current camera and upload them
+  const data = new Float32Array(392 * 36 * 4); const bbArr = new Float32Array(72); for (let i = 0; i < 18; i++) bbArr.set([1e9, 1e9, -1e9, -1e9], i * 4); let mn = 1e9, mx = -1e9, rmax = 1; const NEAR = .45, lerp = (p, q, t) => ({ X: p.X + (q.X - p.X) * t, Y: p.Y + (q.Y - p.Y) * t, Z: p.Z + (q.Z - p.Z) * t, r: p.r + (q.r - p.r) * t });
+  for (let total = 0; total < cabDense.length; total++) {
+    const dense = cabDense[total].slice();
+            const q = dense.map(p => proj(p.X, p.Y, p.Z)); let n = dense.length;
+      for (let i = 1; i < dense.length; i++) if (q[i][2] < NEAR) { if (q[i - 1][2] >= NEAR) { const t = (q[i - 1][2] - NEAR) / (q[i - 1][2] - q[i][2]); dense[i] = lerp(dense[i - 1], dense[i], t); q[i] = proj(dense[i].X, dense[i].Y, dense[i].Z); } n = i + 1; break; }
+      const vis = i => q[i][2] >= NEAR && q[i][0] > -.6 * Wd && q[i][0] < 1.6 * Wd && q[i][1] > -.6 * Hd && q[i][1] < 1.6 * Hd;
+      let last = -1; for (let i = 0; i < n; i++) if (vis(i)) last = i;
+      const end = last < 0 ? n - 1 : Math.min(n - 1, last + 12), Wc = [0];
+      for (let i = 1; i <= end; i++) { const ws = Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); Wc.push(Wc[i - 1] + ((vis(i) || vis(i - 1)) ? Math.min(ws, .3 * Wd) + 1.5 : Math.min(ws, .05 * Wd) * .15 + .4)); }
+      let acc = 0, j = 1, prev = null, bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9, brad = 1;
+      for (let k = 0; k < 392; k++) {
+        const tg = Wc[end] * k / 391; while (j < end && Wc[j] < tg) j++;
+        const p = end < 1 ? dense[0] : lerp(dense[j - 1], dense[j], Math.min(1, Math.max(0, (tg - Wc[j - 1]) / Math.max(Wc[j] - Wc[j - 1], 1e-6))));
+        const [sx, sy, zc] = proj(p.X, p.Y, p.Z), rad = Math.max(f * p.r / Math.max(zc, .3), .8); if (prev) acc += Math.hypot(sx - prev[0], sy - prev[1]); prev = [sx, sy];
+        const cy2 = Math.max(-Hd, Math.min(2 * Hd, sy)); mn = Math.min(mn, cy2); mx = Math.max(mx, cy2); rmax = Math.max(rmax, Math.min(rad, 200));
+        const o = (2 * total * 392 + k) * 4, o2 = ((2 * total + 1) * 392 + k) * 4;
+        data[o] = sx; data[o + 1] = sy; data[o + 2] = rad; data[o + 3] = acc; data[o2] = p.Y; data[o2 + 1] = zc;
+        bx0 = Math.min(bx0, sx); bx1 = Math.max(bx1, sx); by0 = Math.min(by0, sy); by1 = Math.max(by1, sy); brad = Math.max(brad, Math.min(rad, 200));
+      }
+      bbArr.set([bx0 - brad * 6 - 30, by0 - brad * 6 - 30, bx1 + brad * 6 + 30, by1 + brad * 6 + 30], total * 4);
+  }
+  cabBoxArr = bbArr;
+  cabY = cabDense.length ? [mn - 40 - rmax, mx + 60 + 4 * rmax] : [0, 0];
+  if (!cabTex) cabTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, cabTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 392, 36, 0, gl.RGBA, gl.FLOAT, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
+function genEdges() {                                                      // projected outline of each screen, for the glow around it
+  edges.fill(0);
+  for (let si = 0; si < P.n; si++) {
+    const F = scrFrame(P.sc[si]), fx = F.cx - F.sn * (-DEP / 2) * 0, hw = F.w / 2;
+    const Cf = [F.cx + F.sn * DEP / 2, F.cz - F.cs * DEP / 2], q = [[-hw, 0], [hw, 0], [hw, HP], [-hw, HP]].map(([u, y]) => proj(Cf[0] + F.cs * u, y, Cf[1] + F.sn * u));
+    const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
+    for (let e = 0; e < 4; e++) { const A = q[e], B = q[(e + 1) % 4]; let nx = B[1] - A[1], ny = -(B[0] - A[0]); const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      if (nx * ((A[0] + B[0]) / 2 - cx) + ny * ((A[1] + B[1]) / 2 - cy) < 0) { nx = -nx; ny = -ny; } const o = (si * 4 + e) * 4; edges[o] = A[0]; edges[o + 1] = A[1]; edges[o + 2] = nx; edges[o + 3] = ny; }
+  }
+}
+
+/* ---- layout: real room dimensions; the picture is reframed with a lens shift, so nothing stretches ---- */
+function fit() {
+  pr = Math.min(devicePixelRatio || 1, +Q.get('pr') || CFG.res); W = innerWidth; H = innerHeight;
+  if (BAKE) { pr = 1; W = BAKE.w; H = BAKE.h; }
+  cv.width = Math.round(W * pr); cv.height = Math.round(H * pr); Wd = cv.width; Hd = cv.height; WPS = ART.map(a => HP * a.asp); wp = Math.max(...WPS.slice(0, P.n));
+  ROWX = [0, 0, 0, 0, 0, 0]; if (P.autoRow) { let x = -(WPS.slice(0, P.n).reduce((a, b) => a + b, 0) + P.rowGap * (P.n - 1)) / 2; for (let i = 0; i < P.n; i++) { ROWX[i] = x + WPS[i] / 2; x += WPS[i] + P.rowGap; } }   // evenly spaced edge to edge, whatever the image shapes
+  ZB = ZW - P.gap; ZF = P.dist > .5 ? Math.min(-16, ZB - P.dist * Math.max(Math.cos(P.rot * DEG), .05) - 2.5) : -16;
+  { /* the room is a hard boundary: screens stay inside the walls, the camera stays inside the room (and below the ceiling) */
+    const XW = P.roomW / 2, mg = .4, rr = P.rot * DEG, sn = Math.abs(Math.sin(rr)), cs = Math.cos(rr);
+    P.eye = Math.min(P.eye, P.roomH - .3);
+    for (let i = 0; i < P.n; i++) {
+      const S = P.sc[i], th = yawOf(S) * DEG, hw = Math.abs(Math.cos(th)) * WPS[i] / 2 + Math.abs(Math.sin(th)) * DEP / 2, dz = Math.abs(Math.sin(th)) * WPS[i] / 2 + DEP / 2;
+      S.x = Math.max(-(XW - mg - hw), Math.min(XW - mg - hw, S.x + ROWX[i])) - ROWX[i];
+      S.z = Math.max(ZF + mg + dz - ZB - DEP / 2, Math.min(ZW - mg - dz - ZB - DEP / 2, S.z));
+    }
+    let Dm = P.dist > .5 ? P.dist : 1e9;                                                     // 0 = as far back as the room allows: the flattest, least distorted view
+    if (sn > 1e-4) Dm = Math.min(Dm, (XW - mg) / sn);
+    if (cs > 1e-4) Dm = Math.min(Dm, (ZB - ZF - mg) / cs);
+    if (cs < -1e-4) Dm = Math.min(Dm, (ZW - mg - ZB) / -cs);                                  // orbiting round to the back: stay inside the back wall too
+    D = Math.max(1.5, Math.min(Dm, 40));
+  }
+  setCam();
+  if (!BAKE) { cv.style.width = W + 'px'; cv.style.height = H + 'px'; }          // CSS size always equals the pixel grid's aspect: nothing can be stretched
+  let ext = .2; for (let i = 0; i < P.n; i++) ext = Math.max(ext, Math.abs(P.sc[i].x + ROWX[i]) + WPS[i] / 2 + .2);
+  { f = Math.min(P.boxFrac * Hd * D / HP, .45 * Wd * D / ext); hy = P.cy * Hd + (HP / 2 - P.eye) * f / D;
+    const SF = SAFE || (ADMIN ? { t: H * .13, b: H * .87, l: W * .04, r: W * .96 } : null);   // admin on its own: a rough stand-in for the page's header and footer
+    if (SF) {   // the screen keeps your size and position settings, but is shrunk and nudged so it never leaves the free band of the page
+      const aw = Math.max(60, (SF.r - SF.l) * pr), ah = Math.max(60, (SF.b - SF.t) * pr);
+      f *= Math.min(1, ah / (HP * f / D), aw / (2 * (ext - .2) * f / D));
+      const hs = HP * f / D, c = Math.min(Math.max(P.cy * Hd, SF.t * pr + hs / 2), SF.b * pr - hs / 2);
+      hy = c + (HP / 2 - P.eye) * f / D;
+    } }
+  genCables(); genEdges();
+  if (accW !== Wd || accH !== Hd) {
+    accW = Wd; accH = Hd; for (const o of [accTex, accTex2]) if (o) gl.deleteTexture(o); for (const o of [fbo, fbo2]) if (o) gl.deleteFramebuffer(o);
+    const mkAcc = () => {
+      const tx = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tx);
+      if (half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, Wd, Hd, 0, gl.RGBA, gl.HALF_FLOAT, null); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, Wd, Hd, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return [tx, fb];
+    };
+    [accTex, fbo] = mkAcc(); if (EMBED) [accTex2, fbo2] = mkAcc(); else { accTex2 = accTex; fbo2 = fbo; }
+  }
+  dirty = true;
+}
+
+function amb() {
+  const t = RT === null ? P.t : RT; let a = KEYS[0], b = KEYS[KEYS.length - 1];
+  for (let i = 0; i < KEYS.length - 1; i++) if (t >= KEYS[i][0] && t <= KEYS[i + 1][0]) { a = KEYS[i]; b = KEYS[i + 1]; break; }
+  const q = (t - a[0]) / ((b[0] - a[0]) || 1), L = i => a[i] + (b[i] - a[i]) * q, ss = (x, lo, hi) => { const s = Math.min(1, Math.max(0, (x - lo) / (hi - lo))); return s * s * (3 - 2 * s); };
+  return { c: [L(1) * L(4), L(2) * L(4), L(3) * L(4)], night: ss(t, .15, .9), on: ss(t, .2, .58) * P.lights };
+}
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+let n = 0; const N = +Q.get('spp') || 24, NMAX = half ? N : Math.min(N, 12);
+const STRIPS = +Q.get('strips') || 4;
+const U1F = k => gl.uniform1f(U1[k.n], k.v), FASTN = Math.min(6, NMAX);   // the page is revealed after FASTN samples; the rest refine slowly in the background
+function fadeMix() { if (fadeFrom === fadeTo || !(fadeMs > 0)) return 0; const k = Math.min(1, (performance.now() - fadeT0) / fadeMs); return k * k * (3 - 2 * k); }
+function present() {   // puts the finished picture(s) on screen; while fading, it blends the light and dark pictures
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.useProgram(P2);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fadeFrom ? accTex2 : accTex);
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, fadeTo ? accTex2 : accTex);
+  gl.uniform1i(U2.uAcc, 2); gl.uniform1i(U2.uAcc2, 5); gl.uniform1f(U2.uMix, fadeMix()); gl.uniform1f(U2.uBright, P.bright); gl.uniform1f(U2.uScale, 1); gl.viewport(0, 0, Wd, Hd);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function render(moving) {
+  RT = EMBED ? (rs ? TM.dark : TM.light) : null;
+  const a = amb(), lz = -.62, symm = P.sym || P.center, lx2 = symm ? -P.lightX : P.lightX2, ly2 = symm ? P.lightY : P.lightY2, sh2 = symm ? P.shadow : P.shadow2, ll = Math.hypot(P.lightX, P.lightY, lz), ll2 = Math.hypot(lx2, ly2, lz), rot = CAM.yaw;
+  const rotL = (x, y, z) => { if (!P.center) return [x, y, z]; const c = Math.cos(rot), s = Math.sin(rot); return [c * x + s * z, y, -s * x + c * z]; };   // centered: the lights turn with the screens, so they always come from in front of them
+  gl.useProgram(P1);
+  const S = BAKING ? BAKE_S : ((n === 0 || moving) ? 1 : STRIPS);   // baking: every sample is drawn in small pieces, so no single piece can stall the graphics chip   // the first picture is drawn at once; the refining samples one strip per frame
+  gl.bindFramebuffer(gl.FRAMEBUFFER, rs ? fbo2 : fbo); gl.viewport(0, 0, Wd, Hd); gl.enable(gl.BLEND);
+  if (S > 1) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, Math.floor(Hd * strip / S), Wd, Math.floor(Hd * (strip + 1) / S) - Math.floor(Hd * strip / S)); }
+  gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); gl.blendColor(0, 0, 0, 1 / (n + 1));
+  gl.uniform2f(U1.uRes, Wd, Hd); gl.uniform2f(U1.uJit, moving ? 0 : halton(n + 1, 2) - .5, moving ? 0 : halton(n + 1, 3) - .5);
+  gl.uniform2f(U1.uBox, 1, HP); gl.uniform2f(U1.uSh, P.shadow, sh2); gl.uniform2f(U1.uCabY, cabY[0], cabY[1]);
+  gl.uniform3f(U1.uAmb, a.c[0], a.c[1], a.c[2]); { const aa = new Float32Array(18), ll = new Float32Array(18), m = [0, 0, 0], ml = [0, 0, 0]; for (let i = 0; i < P.n; i++) for (let k = 0; k < 3; k++) { aa[i * 3 + k] = ART[i].avg[k]; ll[i * 3 + k] = ART[i].low[k]; m[k] += ART[i].avg[k] / P.n; ml[k] += ART[i].low[k] / P.n; }
+    gl.uniform3fv(U1.uAvgA, aa); gl.uniform3fv(U1.uAvgLowA, ll); gl.uniform3f(U1.uAvg, m[0], m[1], m[2]); gl.uniform3f(U1.uAvgLow, ml[0], ml[1], ml[2]); }
+  gl.uniform3fv(U1.uLd, rotL(P.lightX / ll, P.lightY / ll, lz / ll)); gl.uniform3fv(U1.uLd2, rotL(lx2 / ll2, ly2 / ll2, lz / ll2));
+  const sc = new Float32Array(24); for (let i = 0; i < P.n; i++) { const F = scrFrame(P.sc[i]); sc[i * 4] = F.cx; sc[i * 4 + 1] = F.cz; sc[i * 4 + 2] = F.th; sc[i * 4 + 3] = F.w; }
+  gl.uniform4fv(U1.uScr, sc); gl.uniform4fv(U1.uEdge, edges); gl.uniform1i(U1.uNS, P.n); gl.uniform1i(U1.uCabN, cabTot);
+  const u1 = { uF: f, uHy: hy, uCx: Wd / 2, uHC: P.roomH, uZB: ZB, uEye: CAM.y, uNight: a.night, uSkirt: P.skirt, uGlow: P.glow, uRefl: P.refl, uBlur: P.blur, uGloss: P.gloss, uTex: P.tex, uReflLen: P.reflLen, uBlurNear: P.blurNear,
+    uWall: P.wall, uCeil: P.ceil, uCeilRefl: P.ceilRefl, uCabLight: P.cabLight, uCabRefl: P.cabRefl, uZF: ZF, uCamX: CAM.x, uCamZ: CAM.z, uPC: Math.cos(CAM.pitch), uPS: Math.sin(CAM.pitch), uImp: P.imp, uCorner: P.corner, uWave: P.wave, uSoft: P.soft, uContact: P.contact, uLed: P.led, uPitch: P.pitch, uSkirtReach: P.skirtReach, uSkirtWide: P.skirtWide, uSkirtFall: P.skirtFall,
+    uSkirtDay: P.skirtDay, uSkirtWhite: P.skirtWhite, uGlowSize: P.glowSize, uTile: P.tile * .001, uRotC: Math.cos(rot), uRotS: Math.sin(rot), uXW: P.roomW / 2, uWash: P.wash, uWashReach: P.washReach, uScallop: P.scallop,
+    uCove: P.cove, uEdgeA: P.edge, uEdgeW: P.edgeW, uEdgeP: P.edgeP, uEdgeN: P.edgeN, uBurnA: P.burn, uBurnW: P.burnW, uLightsOn: a.on, uDist: D, uSeed: moving ? 0 : n + 1 };
+  for (const k in u1) gl.uniform1f(U1[k], u1[k]);
+  const cc = new Float32Array(54); { let gi = 0; for (let si = 0; si < P.n; si++) { const S = P.sc[si], nC = Math.max(1, Math.min(3, Math.round(S.cabCount))); for (let c = 0; c < nC && gi < 18; c++, gi++) cc.set(CABCOL[S['cabC' + c] | 0] || CABCOL[0], gi * 3); } }
+  gl.uniform3fv(U1.uCabCol, cc); gl.uniform4fv(U1.uCabBox, cabBoxArr);
+
+  gl.uniform1i(U1.uArt, 0); gl.uniform1i(U1.uTexC, 1); gl.uniform1i(U1.uTexI, 3); gl.uniform1i(U1.uCabT, 4);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, cabTex);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disable(gl.SCISSOR_TEST); if (!BAKING) present(); if (++strip >= S) { strip = 0; n++; } window.__drawn = (window.__drawn || 0) + 1;
+}
+
+/* draws only when something changed, refines while idle, then stops */
+let mode = Q.get('mode') || 'manual', lastClock = -1e9; const refs = [];
+function tick(ms) {
+  if (BAKING) { requestAnimationFrame(tick); return; }   // baking draws by itself
+  let moving = false;
+
+  if (mode === 'auto') { P.t = (1 - Math.cos(ms / 1000 / 24 * 2 * Math.PI)) / 2; moving = true; }
+  else if (mode === 'clock' && ms - lastClock > 5000) { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; P.t = 1 - Math.max(0, Math.sin(Math.PI * (h - 6) / 12)); lastClock = ms; dirty = true; }
+  if (dirty || moving) { n = 0; strip = 0; nS = [0, 0]; rs = vis; dirty = false; const r = refs.find(x => x.obj === P && x.key === 't'); if (r) { r.inp.value = P.t; r.out.textContent = P.t.toFixed(2); } }
+  let want = 0;
+  if (EMBED) {   // site: the visible mode first, then the other mode quietly in the background
+    nS[rs] = n; want = nS[vis] < NMAX ? vis : nS[1 - vis] < NMAX ? 1 - vis : -1;
+    if (want >= 0 && want !== rs) { if (strip === 0) { rs = want; n = nS[rs]; } else want = rs; }
+  }
+  const slow = !moving && (n >= FASTN || (EMBED && rs !== vis));   // after the first samples: gentle refining so the page's own animations stay smooth
+  let drew = false;
+  if (fbo && cabTex && want >= 0 && (moving || n < NMAX) && !(slow && ms < nextRefine)) { render(moving); drew = true; if (moving) n = 0; if (slow) nextRefine = ms + 35; }
+  if (fadeFrom !== fadeTo) { if (performance.now() - fadeT0 >= fadeMs) fadeFrom = fadeTo; if (!drew) present(); }
+  window.__done = EMBED ? (nS[0] >= NMAX && nS[1] >= NMAX) : (!moving && n >= NMAX);
+  if (!moving && (EMBED ? nS[vis] : n) >= FASTN && EMBED && SAFE && !sentDone) { sentDone = true; parent.postMessage({ t: 'done' }, '*'); }
+  requestAnimationFrame(tick);
+}
+addEventListener('resize', fit);
+
+/* ---- settings panel ---- */
+const panel = document.getElementById('panel');
+document.getElementById('gear').onclick = () => panel.classList.toggle('open');
+const btns = document.createElement('div'); btns.className = 'btns';
+[['Auto', 'auto'], ['Clock', 'clock']].forEach(([label, m]) => { const bt = document.createElement('button'); bt.textContent = label;
+  bt.onclick = () => { mode = mode === m ? 'manual' : m; dirty = true; [...btns.children].forEach(x => x.classList.toggle('on', x.textContent.toLowerCase() === mode)); }; btns.appendChild(bt); });
+const copy = document.createElement('button'); copy.textContent = 'Copy values';
+copy.onclick = () => { const s = JSON.stringify(P); (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => copy.textContent = 'Copied', () => prompt('Values', s)); setTimeout(() => copy.textContent = 'Copy values', 1500); };
+btns.appendChild(copy);
+const sv = document.createElement('button'); sv.textContent = 'Save to site';
+sv.onclick = async () => {
+  let g = JSON.parse(localStorage.gh || 'null');
+  if (!g) { g = { repo: prompt('Repo (user/repo)'), token: prompt('GitHub token') }; if (!g.repo || !g.token) return; localStorage.gh = JSON.stringify(g); }
+  const data = { ...window.__presets.snapshot(), verse: VERSE.slice(), bake: BK, tLight: TM.light, tDark: TM.dark, res: CFG.res, artV: Date.now() };
+  const url = `https://api.github.com/repos/${g.repo}/contents/room-settings.json`, h = { Authorization: 'Bearer ' + g.token };
+  const put = async () => { const cur = await fetch(url, { headers: h }).then(r => r.ok ? r.json() : {});
+    return fetch(url, { method: 'PUT', headers: h, body: JSON.stringify({ message: 'room settings', content: btoa(unescape(encodeURIComponent(JSON.stringify(data)))), sha: cur.sha }) }); };
+  let r = await put(); if (r.status === 409) r = await put();   // the sync may have just changed the file: try once more
+  if (r.status === 401) localStorage.removeItem('gh');
+  sv.textContent = r.ok ? 'Saved ✓' : 'Failed (' + r.status + ')'; setTimeout(() => sv.textContent = 'Save to site', 2500);
+};
+btns.appendChild(sv); panel.appendChild(btns);
+/* ---- saved presets: settings only (not the images), kept in the browser and exportable as a file ---- */
+let memP = {}; const PKEY = 'room3d.presets', pstore = { get() { try { return JSON.parse(localStorage.getItem(PKEY) || '{}'); } catch (e) { return memP; } }, set(o) { memP = o; try { localStorage.setItem(PKEY, JSON.stringify(o)); return true; } catch (e) { return false; } } };
+head('Saved presets'); { const wrap = document.createElement('div'); wrap.className = 'btns'; panel.appendChild(wrap);
+  const nameIn = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'Name this preset' }); nameIn.style.cssText = 'grid-column:1/-1;padding:9px;border-radius:8px;background:#1c1c1e;color:#fff;border:1px solid #444;font-size:15px';
+  const list = document.createElement('select'); list.style.cssText = 'grid-column:1/-1;padding:9px;border-radius:8px;background:#1c1c1e;color:#fff;border:1px solid #444;font-size:15px';
+  const note = document.createElement('div'); note.style.cssText = 'grid-column:1/-1;font-size:12px;opacity:.6';
+  const mk = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.onclick = fn; return b; };
+  const refresh = (sel2) => { const o = pstore.get(); list.innerHTML = ''; Object.keys(o).forEach(k => list.add(new Option(k, k))); if (sel2) list.value = sel2; };
+  const snapshot = () => JSON.parse(JSON.stringify(P));
+  const apply = o => { for (const k in o) { if (k === 'sc') o.sc.forEach((v, i) => { if (i < 3) Object.assign(P.sc[i], v); }); else if (typeof o[k] === 'number') P[k] = o[k]; } P.n = Math.max(1, Math.min(3, P.n)); syncAll(); showGroups(); fit(); };
+  const save = mk('Save', () => { const nm = nameIn.value.trim(); if (!nm) { note.textContent = 'Type a name first.'; return; } const o = pstore.get(); o[nm] = snapshot(); const ok = pstore.set(o); refresh(nm); note.textContent = ok ? 'Saved “' + nm + '”.' : 'Saved for this session only (this browser blocks storage): use Export to keep it.'; });
+  const load = mk('Load', () => { const o = pstore.get(); if (o[list.value]) { apply(o[list.value]); note.textContent = 'Loaded “' + list.value + '”.'; } });
+  const del = mk('Delete', () => { const o = pstore.get(); delete o[list.value]; pstore.set(o); refresh(); note.textContent = 'Deleted.'; });
+  const exp = mk('Export', () => { const blob = new Blob([JSON.stringify(pstore.get(), null, 1)], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'room3d-presets.json'; a.click(); });
+  const fin = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' }); fin.style.display = 'none'; document.body.appendChild(fin);
+  fin.onchange = () => { const fl = fin.files[0]; if (!fl) return; fl.text().then(t => { try { const o = Object.assign(pstore.get(), JSON.parse(t)); pstore.set(o); refresh(); note.textContent = 'Imported ' + Object.keys(JSON.parse(t)).length + ' preset(s).'; } catch (e) { note.textContent = 'That file is not a presets file.'; } }); fin.value = ''; };
+  wrap.append(nameIn, save, load, list, del, exp, mk('Import', () => fin.click()), note); refresh(); window.__presets = { snapshot, apply, pstore }; }
+const groups = [];
+function head(text, parent) { const h = document.createElement('div'); h.textContent = text; h.style.cssText = 'margin:12px 0 2px;font-weight:600;opacity:.7'; (parent || panel).appendChild(h); }
+function slider(parent, obj, key, label, min, max, step, refit, after) {
+  const row = document.createElement('div'); row.className = 'row';
+  const inp = Object.assign(document.createElement('input'), { type: 'range', min, max, step, value: obj[key] }), out = document.createElement('span'); out.textContent = (+obj[key]).toFixed(2);
+  inp.oninput = () => { mode = 'manual'; [...btns.children].forEach(x => x.classList.remove('on')); obj[key] = +inp.value; out.textContent = (+inp.value).toFixed(2); if (after) after(); refit ? fit() : dirty = true; };
+  row.append(label, inp, out); parent.appendChild(row); refs.push({ obj, key, inp, out });
+}
+const syncAll = () => refs.forEach(r => { r.inp.value = r.obj[r.key]; r.out.textContent = (+r.obj[r.key]).toFixed(2); });
+const showGroups = () => groups.forEach((g, i) => g.style.display = i < P.n ? '' : 'none');
+const S1 = (...a) => slider(panel, P, ...a);
+S1('t', 'Time (day→night)', 0, 1, .001);
+
+slider(panel, TM, 'light', 'Page light mode = time', 0, 1, .001, false, () => { P.t = TM.light; });   // the page's light/dark button fades the room between these two times of day
+slider(panel, TM, 'dark', 'Page dark mode = time', 0, 1, .001, false, () => { P.t = TM.dark; });
+
+head('Artwork edges (realism)');
+S1('edge', 'Edge shade (vignette)', 0, 1, .01);
+S1('edgeW', 'Edge shade width', 0, .5, .005);
+S1('edgeP', 'Edge shade falloff (low = soft)', .5, 5, .1);
+S1('burn', 'Burn to black', 0, 1, .01);
+S1('burnW', 'Burn width', 0, .15, .002);
+S1('edgeN', 'Edge irregularity', 0, 1, .01);
+
+/* ---- artworks from Verse: pick images from your Verse works instead of uploading files ---- */
+head('Artworks from Verse');
+const VERSE = [null, null, null]; let VCAT = [], vTarget = 0;
+const vBox = document.createElement('div'); vBox.style.cssText = 'padding:2px 0 8px';
+const vSeg = document.createElement('div'); vSeg.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px';
+const vSel = document.createElement('div'); vSel.style.cssText = 'font-size:12px;line-height:1.5;opacity:.85;margin:4px 0';
+const vGrid = document.createElement('div'); vGrid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;max-height:250px;overflow:auto;margin:6px 0';
+const vMsg = document.createElement('div'); vMsg.style.cssText = 'font-size:12px;opacity:.65;margin-top:4px';
+const vBtn = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; b.style.cssText = 'padding:8px 10px;border-radius:8px;border:1px solid #555;background:#1c1c1e;color:#fff;font:inherit;font-size:13px'; return b; };
+const vItem = id => VCAT.find(x => x.id === id);
+const vPreview = (i, it) => {   // shows it at once if Verse's image server allows it; otherwise it appears after Save
+  const im = new Image(); im.crossOrigin = 'anonymous';
+  im.onload = () => { setArt(i, im); vMsg.textContent = 'Previewing on screen ' + (i + 1) + '. Press Save to site to publish it.'; };
+  im.onerror = () => { vMsg.textContent = 'Chosen for screen ' + (i + 1) + '. Press Save to site: it shows up on the site in about 2 minutes.'; };
+  im.src = it.art;
+};
+const renderVerse = () => {
+  [...vSeg.children].forEach((b, i) => { if (i < 3) b.style.outline = i === vTarget ? '2px solid #fff' : 'none'; });
+  vSel.innerHTML = VERSE.map((id, i) => 'Screen ' + (i + 1) + ': ' + (id ? ((vItem(id) || {}).title || id) : '—')).join('<br>');
+  vGrid.innerHTML = '';
+  VCAT.forEach(it => {
+    const d = document.createElement('div'); d.title = it.title + (it.year ? ' (' + it.year + ')' : '');
+    d.style.cssText = 'position:relative;aspect-ratio:1;border-radius:6px;overflow:hidden;background:#222;cursor:pointer;outline:' + (VERSE.includes(it.id) ? '2px solid #fff' : 'none');
+    const im = document.createElement('img'); im.loading = 'lazy'; im.src = it.thumb; im.alt = it.title; im.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
+    d.appendChild(im);
+    const n = VERSE.indexOf(it.id); if (n >= 0) { const t = document.createElement('div'); t.textContent = n + 1; t.style.cssText = 'position:absolute;right:3px;top:3px;background:#fff;color:#000;border-radius:9px;min-width:16px;text-align:center;font:600 11px sans-serif'; d.appendChild(t); }
+    d.onclick = () => { VERSE[vTarget] = it.id; renderVerse(); vPreview(vTarget, it); };
+    vGrid.appendChild(d);
+  });
+};
+[1, 2, 3].forEach((n, i) => vSeg.appendChild(vBtn('Screen ' + n, () => { vTarget = i; renderVerse(); })));
+vSeg.appendChild(vBtn('Clear screen', () => { VERSE[vTarget] = null; renderVerse(); vMsg.textContent = 'Screen ' + (vTarget + 1) + ' cleared. Press Save to site.'; }));
+const loadCat = () => fetch('verse-catalog.json?' + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null).then(c => {
+  VCAT = (c && c.items) || [];
+  vMsg.textContent = c ? VCAT.length + ' artworks. List updated ' + new Date(c.updated).toLocaleString() + '.' : 'No list yet. Press Save to site once: the list appears in about 2 minutes. Then press Refresh list.';
+  renderVerse();
+});
+vSeg.appendChild(vBtn('Refresh list', loadCat));
+vBox.append(vSeg, vSel, vGrid, vMsg); panel.appendChild(vBox);
+renderVerse(); if (ADMIN) loadCat();
+head('Performance');
+slider(panel, CFG, 'res', 'Sharpness (1 = smooth, 2 = sharpest, slower)', .5, 2, .25, true);
+
+/* ---- bake: draws still pictures of the room at full quality (for phones and tablets, which load a picture instead of the live room) ---- */
+head('Bake pictures (phones and tablets)');
+const BK = { samples: 96, ss: navigator.maxTouchPoints > 1 ? 1 : 2, q: .92, m: { phone: .07, tabletP: .065, tabletL: .115, wide: .13 } };
+const SHAPES = [
+  { id: 'phone', name: 'Phone portrait', w: 1170, h: 2532, side: .04 },
+  { id: 'tabletP', name: 'Tablet portrait', w: 1620, h: 2160, side: .03 },
+  { id: 'tabletL', name: 'Tablet landscape', w: 2160, h: 1620, side: .03 },
+  { id: 'wide', name: 'Wide landscape', w: 2560, h: 1440, side: .025 }];
+slider(panel, BK, 'samples', 'Quality: samples per picture (more = cleaner)', 16, 512, 8, false);
+slider(panel, BK, 'ss', 'Sharpness: draw at N times the size, then shrink', 1, 3, .5, false);
+SHAPES.forEach(sh => slider(panel, BK.m, sh.id, sh.name + ': header/footer space', .03, .25, .005, false));
+const bkMsg = document.createElement('div'); bkMsg.style.cssText = 'font-size:12px;line-height:1.5;opacity:.75;margin:6px 0;white-space:pre-line';
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); bkMsg.textContent = 'The graphics chip stopped (too heavy for this device). Reloading…'; });
+try { new MutationObserver(() => { try { localStorage.bakeLog = new Date().toLocaleTimeString() + '  ' + bkMsg.textContent; } catch (e) {} }).observe(bkMsg, { childList: true, characterData: true, subtree: true }); } catch (e) {}
+const bkLinks = document.createElement('div'); bkLinks.style.cssText = 'font-size:13px;line-height:1.9';
+const blobB64 = b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(',')[1]); fr.readAsDataURL(b); });
+const frame = () => new Promise(res => requestAnimationFrame(res));
+const bakeBlank = cnv => {   // true when a picture is (nearly) black: the device could not draw it
+  const t = document.createElement('canvas'); t.width = t.height = 24; const tc = t.getContext('2d'); tc.drawImage(cnv, 0, 0, 24, 24);
+  const d = tc.getImageData(0, 0, 24, 24).data; let mx = 0; for (let k = 0; k < d.length; k += 4) mx = Math.max(mx, (d[k] + d[k + 1] + d[k + 2]) / 3); return mx < 6;
+};
+async function bakeOne(sh, mode, label) {
+  const touch = navigator.maxTouchPoints > 1, cap = touch ? 4e6 : 8e6;   // a phone or tablet has far less graphics memory than a computer
+  const maxT = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+  const ss = Math.max(1, Math.min(BK.ss, Math.sqrt(cap / (sh.w * sh.h)), maxT / Math.max(sh.w, sh.h)));   // never beyond what the graphics chip can hold
+  BAKE = { w: Math.round(sh.w * ss), h: Math.round(sh.h * ss) }; BAKE_S = Math.max(8, Math.ceil(BAKE.w * BAKE.h / 2.5e5));   // each piece about a quarter million pixels
+  const m = BK.m[sh.id]; SAFE = { t: BAKE.h * m, b: BAKE.h * (1 - m), l: BAKE.w * sh.side, r: BAKE.w * (1 - sh.side) };
+  P.t = mode === 'light' ? TM.light : TM.dark; fit(); n = 0; strip = 0;
+  const total = BK.samples * BAKE_S;
+  for (let i = 0; i < total; i++) {
+    if (bakeStop) throw new Error('cancelled');
+    if (gl.isContextLost()) throw new Error('The graphics chip stopped: the picture was too big for this device. Reload the page, lower "draw at N times the size" or bake on a computer.');
+    render(false); gl.finish();   // wait for the chip: nothing queues up
+    if (i % BAKE_S === BAKE_S - 1) bkMsg.textContent = label + '\n' + (Math.floor(i / BAKE_S) + 1) + ' / ' + BK.samples + ' samples, drawing at ' + BAKE.w + ' x ' + BAKE.h;
+    await new Promise(r => setTimeout(r, 30));   // the chip rests between pieces
+  }
+  const out = document.createElement('canvas'); out.width = sh.w; out.height = sh.h; const c2 = out.getContext('2d'); c2.imageSmoothingEnabled = true; c2.imageSmoothingQuality = 'high';
+  present(); c2.drawImage(cv, 0, 0, BAKE.w, BAKE.h, 0, 0, sh.w, sh.h);   // drawn and copied in one go, so the picture is still there
+  if (gl.isContextLost() || bakeBlank(out)) throw new Error('The picture came out black: this device could not draw it at this size. Nothing was saved. Reload the page, lower "draw at N times the size", or bake on a computer.');
+  return new Promise(res => out.toBlob(res, 'image/jpeg', BK.q));
+}
+const idbOpen = () => new Promise((res, rej) => { try { const r = indexedDB.open('roomBake', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
+const idbGet = async k => { try { const d = await idbOpen(); return await new Promise(res => { const q = d.transaction('p').objectStore('p').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } };
+const idbPut = async (k, v) => { try { const d = await idbOpen(); await new Promise(res => { const t = d.transaction('p', 'readwrite'); t.objectStore('p').put(v, k); t.oncomplete = t.onerror = t.onabort = () => res(); }); } catch (e) {} };
+const idbAll = async () => { try { const d = await idbOpen(); return await new Promise(res => { const out = [], q = d.transaction('p').objectStore('p').openCursor(); q.onsuccess = () => { const c = q.result; if (c) { out.push({ path: c.key, blob: c.value.blob }); c.continue(); } else res(out); }; q.onerror = () => res(out); }); } catch (e) { return []; } };
+const idbClear = async () => { try { const d = await idbOpen(); await new Promise(res => { const t = d.transaction('p', 'readwrite'); t.objectStore('p').clear(); t.oncomplete = t.onerror = t.onabort = () => res(); }); } catch (e) {} };
+const linkFiles = files => { bkLinks.innerHTML = ''; files.sort((a, b) => a.path < b.path ? -1 : 1).forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.path.split('/').pop(); a.textContent = f.path.split('/').pop() + ' (' + Math.round(f.blob.size / 1024) + ' KB)'; a.style.cssText = 'display:block;color:#9cf'; bkLinks.appendChild(a); }); };
+const showSaved = async () => { const f = await idbAll(); if (f.length) linkFiles(f); return f.length; };
+async function commitFiles(files, message) {   // all files in ONE commit, through GitHub's git API
+  let g = JSON.parse(localStorage.gh || 'null');
+  if (!g) { g = { repo: prompt('Repo (user/repo)'), token: prompt('GitHub token') }; if (!g.repo || !g.token) throw new Error('no token'); localStorage.gh = JSON.stringify(g); }
+  const api = p => `https://api.github.com/repos/${g.repo}${p}`, h = { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github+json' };
+  const j = async r => { if (!r.ok) throw new Error('GitHub ' + r.status + ' ' + (await r.text()).slice(0, 160)); return r.json(); };
+  const post = (p, body, method) => fetch(api(p), { method: method || 'POST', headers: h, body: JSON.stringify(body) }).then(j);
+  const blobs = []; for (const f of files) blobs.push({ path: f.path, mode: '100644', type: 'blob', sha: (await post('/git/blobs', { content: await blobB64(f.blob), encoding: 'base64' })).sha });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const br = (await fetch(api(''), { headers: h }).then(j)).default_branch;
+      const ref = await fetch(api('/git/ref/heads/' + br), { headers: h }).then(j);
+      const base = await fetch(api('/git/commits/' + ref.object.sha), { headers: h }).then(j);
+      const tree = await post('/git/trees', { base_tree: base.tree.sha, tree: blobs });
+      const com = await post('/git/commits', { message, tree: tree.sha, parents: [ref.object.sha] });
+      await post('/git/refs/heads/' + br, { sha: com.sha, force: false }, 'PATCH'); return;
+    } catch (e) { if (attempt) throw e; }   // somebody changed the branch meanwhile: try once more
+  }
+}
+async function bakeAll(save) {
+  if (BAKING) return; BAKING = true; bakeStop = false; bkLinks.innerHTML = '';
+  const keep = { t: P.t, SAFE, op: cv.style.opacity, vis: cv.style.visibility }; cv.style.visibility = 'hidden'; try { localStorage.bakeRunning = Date.now(); } catch (e) {}
+  try {
+    const files = [], man = { v: Date.now(), shapes: [] }; let k = 0;
+    for (const sh of SHAPES) {
+      const e = { id: sh.id, w: sh.w, h: sh.h, light: `baked/room-${sh.id}-light.jpg`, dark: `baked/room-${sh.id}-dark.jpg` };
+      for (const mode of ['light', 'dark']) {
+        k++; const { t: _t, ...Pr } = P, sig = JSON.stringify([BK.samples, BK.ss, BK.q, BK.m[sh.id], mode === 'light' ? TM.light : TM.dark, Pr]), rec = await idbGet(e[mode]);
+        let blob;
+        if (rec && rec.sig === sig) { blob = rec.blob; bkMsg.textContent = `Picture ${k} of ${SHAPES.length * 2}: ${sh.name}, ${mode}: already baked, reusing it`; }
+        else { blob = await bakeOne(sh, mode, `Picture ${k} of ${SHAPES.length * 2}: ${sh.name}, ${mode}`); await idbPut(e[mode], { sig, blob }); }   // kept at once: a crash cannot lose it
+        files.push({ path: e[mode], blob });
+      }
+      man.shapes.push(e);
+    }
+    files.push({ path: 'baked/manifest.json', blob: new Blob([JSON.stringify(man)], { type: 'application/json' }) });
+    linkFiles(files);   // shown first: the pictures are never lost if GitHub fails
+    if (save) {
+      bkMsg.textContent = 'Baked ✓ Saving ' + files.length + ' files to your site…';
+      try { await commitFiles(files, 'baked room pictures'); bkMsg.textContent = 'Done ✓ The pictures are on your site in about a minute.'; }
+      catch (e) { bkMsg.textContent = 'Baked ✓ but saving to GitHub failed: ' + e.message + '\nUse the links below to download the files and upload them to the baked/ folder of your repo.'; }
+    } else { bkMsg.textContent = 'Done ✓ Tap each file to save it, then upload them to the baked/ folder of your repo.'; }
+  } catch (e) { bkMsg.textContent = e.message === 'cancelled' ? 'Stopped.' : 'Failed: ' + e.message; }
+  finally { BAKE = null; BAKING = false; SAFE = keep.SAFE; P.t = keep.t; cv.style.opacity = keep.op; cv.style.visibility = keep.vis; try { localStorage.removeItem('bakeRunning'); } catch (e) {} fit(); }
+}
+const bkBtns = document.createElement('div'); bkBtns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0';
+bkBtns.append(vBtn('Bake and save to site', () => bakeAll(true)), vBtn('Bake and download', () => bakeAll(false)), vBtn('Stop', () => { bakeStop = true; }), vBtn('Show saved pictures', async () => { const c = await showSaved(); bkMsg.textContent = c ? c + ' finished pictures are kept in this browser (links below).' : 'No saved pictures.'; }), vBtn('Clear saved pictures', async () => { await idbClear(); bkLinks.innerHTML = ''; bkMsg.textContent = 'Cleared.'; }));
+showSaved();
+panel.append(bkBtns, bkMsg, bkLinks);
+head('Room and camera (metres)');
+slider(panel, P, 'n', 'Number of screens', 1, 3, 1, true, () => { preset(P.n); syncAll(); showGroups(); });
+S1('rot', 'Rotate room (°)', -90, 90, .5, true); S1('boxFrac', 'Screen size in frame', .3, .95, .005, true); S1('cy', 'Screen position in frame', .3, .7, .005, true);
+S1('roomH', 'Room height', 2.2, 8, .05); S1('roomW', 'Room width', 8, 40, .5); S1('gap', 'Screen to wall', .4, 12, .05, true); S1('dist', 'Camera distance (0 = maximum, flattest)', 0, 40, .1, true); S1('eye', 'Camera height', .2, 6, .01, true); S1('camX', 'Camera left ↔ right (m)', -10, 10, .05, true);
+head('Screens layout'); sel(panel, P, 'autoRow', 'Space screens by their real width', ['Off', 'On'], () => fit()); S1('rowGap', 'Gap between screens (m)', .2, 3, .01, true);
+sel(panel, P, 'center', 'Centered mode (screens flat to the camera)', ['Off', 'On'], () => fit()); sel(panel, P, 'sym', 'Symmetric opposing shadows', ['Off', 'On']);
+head('Room lights (warm, on at dusk)'); S1('lights', 'Room lights', 0, 2, .01); S1('wash', 'Wall washers', 0, 2, .01); S1('washReach', 'Washer reach (m)', .2, 3, .01); S1('scallop', 'Washer scallops', 0, 1, .01); S1('cove', 'Ceiling cove glow', 0, 2, .01);
+head('LED screens'); S1('led', 'LED texture', 0, 1, .01); S1('tile', 'LED tile size (mm)', 100, 1000, 10); S1('pitch', 'LED pixel pitch (mm)', 1.5, 20, .1); S1('glow', 'Screen glow', 0, 4, .01); S1('glowSize', 'Glow size', .3, 3, .01);
+head('Skirt (screen light on the floor)'); S1('skirt', 'Skirt intensity', 0, 12, .05); S1('skirtReach', 'Skirt reach (m)', .5, 12, .05); S1('skirtWide', 'Skirt width', .3, 3, .01); S1('skirtFall', 'Skirt falloff', .3, 3, .01); S1('skirtDay', 'Skirt in daylight', 0, 1, .01); S1('skirtWhite', 'Skirt colour → white', 0, 1, .01);
+head('Lights and shadows'); S1('lightX', 'Light A left ↔ right', -1.2, 1.2, .01); S1('lightY', 'Light A height', .15, 1.6, .01); S1('shadow', 'Shadow A', 0, 2, .01);
+S1('lightX2', 'Light B left ↔ right', -1.2, 1.2, .01); S1('lightY2', 'Light B height', .15, 1.6, .01); S1('shadow2', 'Shadow B', 0, 2, .01); S1('soft', 'Shadow softness', .02, 1.5, .01); S1('contact', 'Contact shadow', 0, 2, .01); S1('corner', 'Corner light', 0, 3, .01);
+head('Reflection'); S1('refl', 'Reflection', 0, 3, .01); S1('reflLen', 'Reflection length', .5, 12, .05); S1('blurNear', 'Blur at screen', 0, 2, .01); S1('blur', 'Blur growth', 0, 4, .01); S1('gloss', 'Floor polish', 0, 1, .01); S1('wave', 'Floor waviness', 0, 3, .01);
+head('Surfaces'); S1('tex', 'Concrete grain', 0, 3, .01); S1('imp', 'Floor imperfections', 0, 3, .01); S1('wall', 'Wall texture', 0, 3, .01); S1('ceil', 'Ceiling texture', 0, 3, .01); S1('ceilRefl', 'Screen light on ceiling', 0, 4, .01); S1('cabLight', 'Cable light (glow on cables)', 0, 2, .01); S1('cabRefl', 'Cable reflection in floor', 0, 2, .01);
+function sel(parent, obj, key, label, opts, after) { opts = opts || CABN.slice(0, 8); const row = document.createElement('div'); row.className = 'row'; const se = document.createElement('select'); opts.forEach((nm, i) => se.add(new Option(nm, i))); se.value = obj[key] | 0;
+  se.style.cssText = 'width:100%;padding:6px;border-radius:8px;background:#1c1c1e;color:#fff;border:1px solid #444;font-size:15px'; se.onchange = () => { obj[key] = +se.value; dirty = true; if (after) after(); }; row.append(label, se, document.createElement('span')); parent.appendChild(row); refs.push({ obj, key, inp: se, out: document.createElement('span') }); }
+for (let i = 0; i < 3; i++) {
+  const g = document.createElement('div'); panel.appendChild(g); groups.push(g); const S = P.sc[i], s = (...a) => slider(g, S, ...a);
+  head('Screen ' + (i + 1), g);
+  { const fi = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' }); fi.style.display = 'none'; g.appendChild(fi);
+    const br = document.createElement('div'); br.className = 'btns'; const lb = document.createElement('button'), cb = document.createElement('button'); lb.textContent = 'Load image…'; cb.textContent = 'Clear image';
+    lb.onclick = () => fi.click(); cb.onclick = () => setArt(i, null);
+    fi.onchange = () => { const fl = fi.files[0]; if (!fl) return; const im = new Image(), url = URL.createObjectURL(fl); im.onload = () => { setArt(i, im); URL.revokeObjectURL(url); }; im.src = url; fi.value = ''; };
+    br.append(lb, cb); g.appendChild(br); }
+  s('x', 'Position left ↔ right (m)', -6, 6, .05, true); s('z', 'Position toward / away (m)', -3, 3, .05, true); s('yaw', 'Rotation on its axis (°)', -75, 75, .5, true);
+  s('cabCount', 'Number of cables', 1, 3, 1, true); s('cabDir', 'Cable goes left ↔ right', -1, 1, .01, true); s('cabX', 'Plug position on the back', -1, 1, .01, true); s('cabConn', 'Plug height on the back', 0, 1, .01, true);
+  s('cabSag', 'Cable weight (hang)', 0, 1, .01, true); s('cabSlack', 'Cable slack (S-curves → loops)', 0, 1, .01, true); s('cabChaos', 'Cable chaos', 0, 3, .01, true); s('cabSpread', 'Cable spacing', 0, .2, .005, true); s('cabSeed', 'Cable re-roll', 1, 99, 1, true); s('cabThick', 'Cable thickness', .005, .02, .0005, true);
+  for (let k = 0; k < 3; k++) sel(g, S, 'cabC' + k, 'Cable ' + (k + 1) + ' colour');
+}
+head('Output'); S1('bright', 'Brightness', .5, 2, .01);
+showGroups();
+/* ---- site mode: saved settings + the pictures roomart/roomart1.jpg, roomart2.jpg, roomart3.jpg ---- */
+const ui = document.getElementById('ui'); ui.style.display = 'none';
+if (ADMIN) {   // password check removed for testing: ?admin=1 opens the panel directly
+  ui.style.display = '';
+  for (const [y, l] of [[.13, 'page header (approx.)'], [.87, 'page footer (approx.)']]) { const d = document.createElement('div'); d.style.cssText = `position:fixed;left:0;right:0;top:${y * 100}%;border-top:1px dashed rgba(255,255,255,.35);pointer-events:none;font:10px monospace;color:rgba(255,255,255,.55);z-index:5`; d.textContent = l; document.body.appendChild(d); }
+}
+const embedLock = () => {};
+const loadArt = v => Promise.all([1, 2, 3].map(n => new Promise(res => { const im = new Image(); im.onload = () => { setArt(n - 1, im); res(); }; im.onerror = res; im.src = `roomart/roomart${n}.jpg?v=${v}`; })));
+if (EMBED) {
+  addEventListener('message', e => { const m = e.data || {};
+    if (m.t === 'band' && m.band) { SAFE = m.band; fit(); }
+    else if (m.t === 'mode') { const to = m.light ? 0 : 1, ms = +m.ms || 0; if (to !== vis) { vis = to; fadeFrom = fadeTo; fadeTo = to; fadeT0 = performance.now(); fadeMs = ms; if (!(ms > 0)) fadeFrom = to; } }
+  });
+}
+embedLock(); initArt(); fit();
+try { if (localStorage.bakeRunning) { localStorage.removeItem('bakeRunning'); BK.ss = 1; BK.samples = Math.min(BK.samples, 48); if (ADMIN) bkMsg.textContent = 'The last bake did not finish (the device ran out of graphics memory). Quality was lowered to safe values: try again, or bake on a computer.\nLast message before it stopped: ' + (localStorage.bakeLog || 'none'); } else if (ADMIN && localStorage.bakeLog) bkMsg.textContent = 'Last bake message: ' + localStorage.bakeLog; } catch (e) {}
+fetch('room-settings.json?' + Date.now()).then(r => r.ok ? r.json() : {}).catch(() => ({}))
+  .then(s => { if (s && s.sc) window.__presets.apply(s); if (s && typeof s.tLight === 'number') TM.light = s.tLight; if (s && typeof s.tDark === 'number') TM.dark = s.tDark; if (s && s.bake && typeof s.bake === 'object') { const b = s.bake; for (const k of ['samples', 'ss', 'q']) if (typeof b[k] === 'number') BK[k] = b[k]; BK.ss = Math.min(BK.ss, navigator.maxTouchPoints > 1 ? 1 : 2); BK.samples = Math.min(BK.samples, 256); if (b.m) Object.assign(BK.m, b.m); } if (s && typeof s.res === 'number') CFG.res = Math.min(2, Math.max(.5, s.res)); if (s && Array.isArray(s.verse)) s.verse.slice(0, 3).forEach((id, i) => { VERSE[i] = id || null; }); syncAll(); renderVerse(); embedLock(); fit(); return loadArt((s && s.artV) || 0); })
+  .then(() => { if (EMBED) parent.postMessage({ t: 'ready' }, '*'); });
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
