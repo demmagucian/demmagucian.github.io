@@ -1,3 +1,4 @@
+ 
 <!doctype html>
 <html lang="en">
 <head>
@@ -7,304 +8,416 @@
 <script src="https://unpkg.com/verse-embedded@1.1.5/dist/verse-embedded.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#111;--panel:#191919;--line:#333;--ink:#eee;--muted:#999;--accent:#d8c59d}
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 header{position:sticky;top:0;z-index:5;background:#111f;border-bottom:1px solid var(--line);backdrop-filter:blur(14px);padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.brand{font-size:14px;letter-spacing:.02em;margin-right:auto}.brand span{color:var(--muted);font-weight:400}
-button,select,input{font:inherit;color:inherit}button{background:#242424;border:1px solid #454545;border-radius:9px;padding:9px 12px;min-height:40px;cursor:pointer}button.primary{background:#e9e1d2;color:#171717;border-color:#e9e1d2;font-weight:650}button.active{border-color:var(--accent);color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}
+.brand{font-size:14px;letter-spacing:.02em;margin-right:auto}
+.brand span{color:var(--muted);font-weight:400}
+button,select,input{font:inherit;color:inherit}
+button{background:#242424;border:1px solid #454545;border-radius:9px;padding:9px 12px;min-height:40px;cursor:pointer}
+button.primary{background:#e9e1d2;color:#171717;border-color:#e9e1d2;font-weight:650}
+button.active{border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
 main{display:grid;grid-template-columns:minmax(270px,340px) minmax(0,1fr);min-height:calc(100vh - 60px)}
 aside{border-right:1px solid var(--line);padding:16px;overflow:auto;max-height:calc(100vh - 60px)}
 .preview-area{padding:16px;min-width:0;display:flex;flex-direction:column;gap:12px}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-weight:600;margin:20px 0 10px}
-h2:first-child{margin-top:0}.control{padding:10px 0;border-bottom:1px solid #292929}
-.control-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.control label{font-size:13px}.value{color:var(--muted);font-variant-numeric:tabular-nums}
+h2:first-child{margin-top:0}
+.control{padding:10px 0;border-bottom:1px solid #292929}
+.control-top{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.control label{font-size:13px}
+.value{color:var(--muted);font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;accent-color:var(--accent);margin:12px 0 2px;min-height:24px}
-.switch{display:flex;align-items:center;justify-content:space-between;gap:12px}.switch input{width:20px;height:20px;accent-color:#d8c59d}
-.note{color:var(--muted);font-size:12px;line-height:1.5}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.status{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;background:#1d1b16;border:1px solid #a98b55;border-radius:10px;padding:10px 14px;color:#eadfc4;font-size:14px;line-height:1.4;box-shadow:0 8px 30px #000a}.status:empty{display:none}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.switch input{width:20px;height:20px;accent-color:#d8c59d}
+.note{color:var(--muted);font-size:12px;line-height:1.5}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.status{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;background:#1d1b16;border:1px solid #a98b55;border-radius:10px;padding:10px 14px;color:#eadfc4;font-size:14px;line-height:1.4;box-shadow:0 8px 30px #000a}
+.status:empty{display:none}
 .preview-shell{background:#222;border:1px solid #444;border-radius:12px;overflow:hidden;min-height:560px;flex:1;position:relative}
-.preview-shell.light{background:#e4dfd8;color:#151515}.preview-shell.dark{background:#080808}
+.preview-shell.light{background:#e4dfd8;color:#151515}
+.preview-shell.dark{background:#080808}
 #verse-preview{width:100%;min-height:560px;max-width:100%;overflow:hidden}
 #verse-preview iframe{width:100%!important;max-width:100%!important;border:0!important;display:block}
-/* Light mode: the site inverts the whole embed from outside; verse-media.css puts the artworks back inside. */
 .preview-shell.light #verse-preview iframe{filter:invert(1) hue-rotate(180deg)!important}
 .preview-caption{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
 details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#151515}
 summary{cursor:pointer;color:#ccc;font-size:12px}
 #css-preview{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 ui-monospace,SFMono-Regular,monospace;color:#c9c9c9;margin:10px 0 0;max-height:240px;overflow:auto}
-.mode{display:flex;gap:4px;padding:3px;background:#222;border:1px solid #444;border-radius:10px}.mode button{border:0;background:transparent;min-height:34px;padding:6px 10px}.mode button.active{background:#3a352c;color:#f3dfb7}
+.mode{display:flex;gap:4px;padding:3px;background:#222;border:1px solid #444;border-radius:10px}
+.mode button{border:0;background:transparent;min-height:34px;padding:6px 10px}
+.mode button.active{background:#3a352c;color:#f3dfb7}
 .warning{border-left:2px solid #a98b55;padding:8px 10px;color:#c9b995;font-size:12px;background:#211e18;margin-top:10px}
-@media(max-width:800px){main{grid-template-columns:1fr}aside{max-height:none;border-right:0;border-bottom:1px solid var(--line)}.preview-area{min-height:70vh;padding:10px}.preview-shell,#verse-preview{min-height:620px}header{padding:10px}}
+.mapper-item{border:1px solid #383838;border-radius:9px;padding:10px;margin:9px 0;background:#171717}
+.mapper-item strong{display:block;overflow-wrap:anywhere;margin-bottom:5px}
+.mapper-item code{font-size:11px;color:#aaa;overflow-wrap:anywhere;display:block}
+.mapper-actions{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
+.mapper-actions button{flex:1}
+.mapper-actions button.chosen{border-color:var(--accent);color:var(--accent);background:#302a20}
+#mapperFile{display:none}
+@media(max-width:800px){
+ main{grid-template-columns:1fr}
+ aside{max-height:none;border-right:0;border-bottom:1px solid var(--line)}
+ .preview-area{min-height:70vh;padding:10px}
+ .preview-shell,#verse-preview{min-height:620px}
+ header{padding:10px}
+}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">DEMMAGUCIÀ <span>/ Verse editor</span></div>
-  <div class="mode" aria-label="Preview mode">
-    <button id="darkMode" class="active" type="button">Dark</button>
-    <button id="lightMode" type="button">Light</button>
-  </div>
-  <button id="reset" type="button">Reset</button>
-  <button id="commit" class="primary" type="button">Save &amp; preview</button>
+ <div class="brand">DEMMAGUCIÀ <span>/ Verse editor</span></div>
+ <div class="mode" aria-label="Preview mode">
+  <button id="darkMode" class="active" type="button">Dark</button>
+  <button id="lightMode" type="button">Light</button>
+ </div>
+ <button id="reset" type="button">Reset</button>
+ <button id="commit" class="primary" type="button">Commit &amp; view live</button>
 </header>
+
 <main>
 <aside>
-  <h2>Left column</h2>
-  <div class="control switch"><label for="hideSeries">Hide “Series”</label><input id="hideSeries" type="checkbox" checked></div>
-  <div class="control switch"><label for="hideArtist">Hide artist name</label><input id="hideArtist" type="checkbox" checked></div>
-  <div class="control">
-    <div class="control-top"><label for="starSize">Favourite star size</label><span class="value" id="starSizeVal">70%</span></div>
-    <input id="starSize" type="range" min="20" max="100" value="70">
-  </div>
-  <div class="control switch"><label for="fullDescription">Show full description</label><input id="fullDescription" type="checkbox" checked></div>
-  <div class="control switch"><label for="hideReadMore">Hide “Read more / less”</label><input id="hideReadMore" type="checkbox" checked></div>
+ <h2>Mapper items</h2>
+ <div class="toolbar">
+  <button id="importMapper" type="button">Import Mapper JSON</button>
+  <button id="clearMapper" type="button">Clear items</button>
+  <input id="mapperFile" type="file" accept=".json,application/json">
+ </div>
+ <div class="note">Import the JSON exported by Verse Mapper. Choose how each selected element should be hidden.</div>
+ <div id="mapperItems"></div>
+ <div class="warning">Hide preserves the element's layout space and attempts to keep its descendants visible. Hide parent removes the element and all its descendants from layout.</div>
 
-  <h2>Right column</h2>
-  <div class="control switch"><label for="hideArtworks">Hide “Artworks” heading</label><input id="hideArtworks" type="checkbox" checked></div>
-  <div class="control switch"><label for="hideSort">Hide sort menu</label><input id="hideSort" type="checkbox" checked></div>
+ <h2>Left column</h2>
+ <div class="control switch"><label for="hideSeries">Hide “Series”</label><input id="hideSeries" type="checkbox" checked></div>
+ <div class="control switch"><label for="hideArtist">Hide artist name</label><input id="hideArtist" type="checkbox" checked></div>
+ <div class="control">
+  <div class="control-top"><label for="starSize">Favourite star size</label><span class="value" id="starSizeVal">70%</span></div>
+  <input id="starSize" type="range" min="20" max="100" value="70">
+ </div>
+ <div class="control switch"><label for="fullDescription">Show full description</label><input id="fullDescription" type="checkbox" checked></div>
+ <div class="control switch"><label for="hideReadMore">Hide “Read more / less”</label><input id="hideReadMore" type="checkbox" checked></div>
 
-  <h2>Artwork cards</h2>
-  <div class="control switch"><label for="hideTitle">Hide artwork title</label><input id="hideTitle" type="checkbox" checked></div>
-  <div class="control switch"><label for="hideUnique">Hide “Unique” label</label><input id="hideUnique" type="checkbox" checked></div>
-  <div class="control switch"><label for="hidePrice">Hide price</label><input id="hidePrice" type="checkbox" checked></div>
-  <div class="control">
-    <div class="control-top"><label for="mat">Passe-partout spacing</label><span class="value" id="matVal">25%</span></div>
-    <input id="mat" type="range" min="0" max="100" value="25">
-    <div class="note">100% = original spacing. 25% = reduce the spacing by 75%.</div>
-  </div>
-  <div class="warning">Selectors were matched to the real Verse series page (CollDescSection, Truncate, GenericItemThumbnail…). If Verse redeploys and class names change, re-check the live preview.</div>
+ <h2>Right column</h2>
+ <div class="control switch"><label for="hideArtworks">Hide “Artworks” heading</label><input id="hideArtworks" type="checkbox" checked></div>
+ <div class="control switch"><label for="hideSort">Hide sort menu</label><input id="hideSort" type="checkbox" checked></div>
+
+ <h2>Artwork cards</h2>
+ <div class="control switch"><label for="hideTitle">Hide artwork title</label><input id="hideTitle" type="checkbox" checked></div>
+ <div class="control switch"><label for="hideUnique">Hide “Unique” label</label><input id="hideUnique" type="checkbox" checked></div>
+ <div class="control switch"><label for="hidePrice">Hide price</label><input id="hidePrice" type="checkbox" checked></div>
+ <div class="control">
+  <div class="control-top"><label for="mat">Passe-partout spacing</label><span class="value" id="matVal">25%</span></div>
+  <input id="mat" type="range" min="0" max="100" value="25">
+  <div class="note">100% = original spacing. 25% = reduce spacing by 75%.</div>
+ </div>
 </aside>
 
 <section class="preview-area">
-  <div class="preview-caption">
-    <div><strong>Live Verse preview</strong><div class="note">Your actual series embed, not a mock-up.</div></div>
-    <div class="toolbar"><button id="reload" type="button">Reload preview</button></div>
-  </div>
-  <div id="previewShell" class="preview-shell dark"><div id="verse-preview"></div></div>
-  <div class="status" id="status">Loading Verse embed…</div>
-  
-  <details>
-    <summary>Generated CSS preview (read-only)</summary>
-    <pre id="css-preview"></pre>
-  </details>
-  <div class="note">The preview loads your real <code>verse-plain.css</code> / <code>verse-media.css</code>, exactly like the live site. <b>Save &amp; preview</b> commits both files to GitHub, waits for the site to publish (about a minute), then reloads the preview.</div>
+ <div class="preview-caption">
+  <div><strong>Live Verse preview</strong><div class="note">The actual series embed, not a mock-up.</div></div>
+  <div class="toolbar"><button id="reload" type="button">Reload preview</button></div>
+ </div>
+ <div id="previewShell" class="preview-shell dark"><div id="verse-preview"></div></div>
+ <div class="status" id="status">Loading Verse embed…</div>
+ <details>
+  <summary>Generated CSS preview (read-only)</summary>
+  <pre id="css-preview"></pre>
+ </details>
+ <div class="note">Commit publishes both CSS files to GitHub Pages. The live site is the final verification; the embedded preview may not confirm that every selector matches.</div>
 </section>
 </main>
+
 <script>
 (() => {
-  "use strict";
-  if (new URLSearchParams(location.search).get("admin") !== "1") {
-    document.body.innerHTML = '<main style="display:block;min-height:100vh;padding:32px;font:15px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#eee;background:#111"><h1 style="font-size:18px">Verse editor</h1><p>Open this page with <code>?admin=1</code> to use the editor.</p></main>';
-    return;
+"use strict";
+if(new URLSearchParams(location.search).get("admin")!=="1"){
+ document.body.innerHTML='<main style="display:block;min-height:100vh;padding:32px;font:15px/1.5 sans-serif;color:#eee;background:#111"><h1>Verse editor</h1><p>Open this page with ?admin=1 to use the editor.</p></main>';
+ return;
+}
+
+const REPO_DEFAULT="demmagucian/demmagucian.github.io";
+const SLUG="study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian";
+const DEFAULTS={hideSeries:true,hideArtist:true,starSize:70,fullDescription:true,hideReadMore:true,hideArtworks:true,hideSort:true,hideTitle:true,hideUnique:true,hidePrice:true,mat:25};
+const $=id=>document.getElementById(id);
+let settings={...DEFAULTS},mode="dark",embed=null,ready=false,cssLight="",cssDark="",frameObserver=null;
+let mapperItems=[];
+
+const setStatus=s=>$("status").textContent=s;
+const selectors={
+ series:'[class*="CollDescSection_topicContainer"]',
+ artist:'[class*="CollDescSection_titleContent"] > p',
+ star:'[class*="WatchlistButton_starButton"]',
+ description:'[class*="Truncate_content"]',
+ readMore:'[class*="Truncate_readmoreBtn"]',
+ artworks:'[class*="CollMultiPMSection_topPanel"] > h3',
+ sort:'[class*="CollMultiPMSection_dropdown"]',
+ title:'[class*="GenericItemThumbnail_details__"]',
+ unique:'[class*="ArtworkEditionsStats_editionDetail"]',
+ price:'[class*="ExploreArtworkThumbnail_marketingStats"]',
+ media:'[class*="StyledExploreThumbnail_coverWrapper"]'
+};
+
+function makeCSS(light){
+ const s=settings,rules=[];
+ const hide=(on,sel)=>{if(on)rules.push(`${sel}{display:none!important;}`);};
+ hide(s.hideSeries,selectors.series);
+ hide(s.hideArtist,selectors.artist);
+ if(s.starSize!==100)rules.push(`${selectors.star}{transform:scale(${s.starSize/100})!important;transform-origin:center!important;}`);
+ if(s.fullDescription)rules.push(`${selectors.description}{max-height:none!important;height:auto!important;overflow:visible!important;-webkit-line-clamp:unset!important;display:block!important;--lines-count:999!important;}`);
+ hide(s.hideReadMore,selectors.readMore);
+ hide(s.hideArtworks,selectors.artworks);
+ hide(s.hideSort,selectors.sort);
+ hide(s.hideTitle,selectors.title);
+ hide(s.hideUnique,selectors.unique);
+ hide(s.hidePrice,selectors.price);
+ const gap=Math.max(0,Math.min(100,s.mat))/100;
+ rules.push(`${selectors.media}{padding:calc(15% * ${gap})!important;}`);
+ rules.push(`img,video,canvas,image,iframe{filter:${light?'hue-rotate(180deg) invert(1)':'none'}!important;}`);
+ rules.push(`:is(img,video,canvas,image,iframe) :is(img,video,canvas,image,iframe){filter:none!important;}`);
+
+ for(const item of mapperItems){
+  if(!item.selector)continue;
+  try{
+   if(item.action==="parent"){
+    rules.push(`${item.selector}{display:none!important;}`);
+   }else{
+    rules.push(`${item.selector}{visibility:hidden!important;}`);
+    rules.push(`${item.selector} *{visibility:visible!important;}`);
+   }
+  }catch(e){console.warn("Invalid Mapper selector",item.selector);}
+ }
+ return `/* Generated by Verse Editor — ${light?"light":"dark"} mode */\n${rules.join("\n")}\n`;
+}
+
+function readControls(){
+ for(const k of Object.keys(DEFAULTS)){
+  const el=$(k);
+  settings[k]=el.type==="checkbox"?el.checked:Number(el.value);
+ }
+ $("starSizeVal").textContent=settings.starSize+"%";
+ $("matVal").textContent=settings.mat+"%";
+ cssLight=makeCSS(true);
+ cssDark=makeCSS(false);
+ $("css-preview").textContent=mode==="light"?cssLight:cssDark;
+ applyPreview();
+}
+
+function applyPreview(){
+ $("previewShell").className="preview-shell "+mode;
+ $("darkMode").classList.toggle("active",mode==="dark");
+ $("lightMode").classList.toggle("active",mode==="light");
+ if(!embed||!ready)return;
+ try{
+  embed.applyStyles(mode==="light"?cssLight:cssDark);
+  setStatus("CSS submitted to Verse preview. Verify the published result on the live site.");
+ }catch(e){
+  ready=false;
+  setStatus("Could not apply preview styles: "+(e.message||e));
+ }
+}
+
+function renderMapperItems(){
+ const root=$("mapperItems");
+ root.innerHTML="";
+ if(!mapperItems.length){
+  root.innerHTML='<div class="note" style="padding:12px 0">No Mapper items imported.</div>';
+  readControls();
+  return;
+ }
+ mapperItems.forEach((item,index)=>{
+  const card=document.createElement("div");
+  card.className="mapper-item";
+  const name=document.createElement("strong");
+  name.textContent=item.name||item.label||("Item "+(index+1));
+  const selector=document.createElement("code");
+  selector.textContent=item.selector||"No selector";
+  const actions=document.createElement("div");
+  actions.className="mapper-actions";
+  const hide=document.createElement("button");
+  hide.type="button";hide.textContent="Hide";
+  hide.className=item.action!=="parent"?"chosen":"";
+  hide.onclick=()=>{item.action="hide";renderMapperItems();};
+  const parent=document.createElement("button");
+  parent.type="button";parent.textContent="Hide parent";
+  parent.className=item.action==="parent"?"chosen":"";
+  parent.onclick=()=>{item.action="parent";renderMapperItems();};
+  actions.append(hide,parent);
+  card.append(name,selector,actions);
+  root.append(card);
+ });
+ readControls();
+}
+
+function importMapper(data){
+ if(!data||data.format!=="verse-mapper-export"||!Array.isArray(data.items)){
+  throw new Error("This does not look like a supported Verse Mapper export.");
+ }
+ const incoming=data.items.filter(x=>x&&typeof x.selector==="string"&&x.selector.trim());
+ if(!incoming.length)throw new Error("The JSON contains no usable selectors.");
+ mapperItems=incoming.map(x=>({
+  name:String(x.name||x.label||x.tag||"Unnamed item"),
+  selector:x.selector,
+  action:x.action==="parent"?"parent":"hide"
+ }));
+ renderMapperItems();
+ setStatus("Imported "+mapperItems.length+" Mapper items. Choose Hide or Hide parent for each item.");
+}
+
+$("importMapper").onclick=()=>$("mapperFile").click();
+$("mapperFile").addEventListener("change",async e=>{
+ const file=e.target.files&&e.target.files[0];
+ if(!file)return;
+ try{importMapper(JSON.parse(await file.text()));}
+ catch(err){setStatus("Import failed: "+err.message);}
+ e.target.value="";
+});
+$("clearMapper").onclick=()=>{
+ mapperItems=[];
+ renderMapperItems();
+ setStatus("Mapper items cleared.");
+};
+
+function bindControls(){
+ for(const k of Object.keys(DEFAULTS))$(k).addEventListener("input",readControls);
+ $("darkMode").onclick=()=>{mode="dark";readControls();mountPreview();};
+ $("lightMode").onclick=()=>{mode="light";readControls();mountPreview();};
+ $("reset").onclick=()=>{
+  settings={...DEFAULTS};
+  for(const k of Object.keys(DEFAULTS)){
+   const el=$(k);
+   if(el.type==="checkbox")el.checked=settings[k];else el.value=settings[k];
   }
-  const REPO_DEFAULT = "demmagucian/demmagucian.github.io";
-  const SLUG = "study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian";
-  const DEFAULTS = {hideSeries:true,hideArtist:true,starSize:70,fullDescription:true,hideReadMore:true,hideArtworks:true,hideSort:true,hideTitle:true,hideUnique:true,hidePrice:true,mat:25};
-  const $ = id => document.getElementById(id);
-  let settings = {...DEFAULTS}, mode = "dark", embed = null, ready = false, cssLight = "", cssDark = "", previewConfirmed = false, frameObserver = null;
-  const setStatus = s => $("status").textContent = s;
-  const selectors = {
-    series: '[class*="CollDescSection_topicContainer"]',
-    artist: '[class*="CollDescSection_titleContent"] > p',
-    star: '[class*="WatchlistButton_starButton"]',
-    description: '[class*="Truncate_content"]',
-    readMore: '[class*="Truncate_readmoreBtn"]',
-    artworks: '[class*="CollMultiPMSection_topPanel"] > h3',
-    sort: '[class*="CollMultiPMSection_dropdown"]',
-    title: '[class*="GenericItemThumbnail_details__"]',
-    unique: '[class*="ArtworkEditionsStats_editionDetail"]',
-    price: '[class*="ExploreArtworkThumbnail_marketingStats"]',
-    media: '[class*="StyledExploreThumbnail_coverWrapper"]'
+  readControls();
+ };
+ $("reload").onclick=mountPreview;
+ $("commit").onclick=commitCSS;
+}
+
+let cacheV=Date.now();
+
+function mountPreview(){
+ ready=false;
+ if(frameObserver)frameObserver.disconnect();
+ $("verse-preview").innerHTML="";
+ setStatus("Loading Verse embed…");
+ const host=document.createElement("div");
+ host.setAttribute("verse-series-slug",SLUG);
+ host.setAttribute("verse-custom-styles-path",location.origin+"/"+(mode==="light"?"verse-media.css":"verse-plain.css")+"?v="+cacheV);
+ host.style.width="100%";
+ $("verse-preview").appendChild(host);
+
+ const attachFrame=()=>{
+  const frame=$("verse-preview").querySelector("iframe");
+  if(!frame||frame.dataset.verseEditorObserved)return;
+  frame.dataset.verseEditorObserved="1";
+  frame.addEventListener("load",()=>{
+   if(!frame.isConnected||!embed)return;
+   ready=true;
+   applyPreview();
+  },{once:true});
+ };
+ frameObserver=new MutationObserver(attachFrame);
+ frameObserver.observe($("verse-preview"),{childList:true,subtree:true});
+ try{
+  embed=new VerseEmbed({baseUrl:"https://iframe.verse.works",minHeight:620});
+  embed.initialize();
+  attachFrame();
+ }catch(e){setStatus("Could not initialize Verse: "+e.message);return;}
+ const started=Date.now();
+ const poll=()=>{
+  attachFrame();
+  if(!ready&&Date.now()-started<20000)setTimeout(poll,250);
+  else if(!ready)setStatus("Verse iframe not detected. Check the embed and domain allowlist.");
+ };
+ poll();
+}
+
+function getLogin(){
+ let g=null;
+ try{g=JSON.parse(localStorage.gh||"null");}catch(e){}
+ if(!g){
+  const repo=(prompt("GitHub repository (owner/name)",REPO_DEFAULT)||"").trim().replace(/^https?:\/\/github\.com\//,"").replace(/\.git$/,"").replace(/\/$/,"");
+  const token=(prompt("GitHub token (Contents: read and write)")||"").trim();
+  if(!/^[^\/\s]+\/[^\/\s]+$/.test(repo)||!token)throw new Error("Repository or token was not supplied.");
+  g={repo,token};localStorage.gh=JSON.stringify(g);
+ }
+ return g;
+}
+
+async function waitForLive(files){
+ const t0=Date.now();
+ while(Date.now()-t0<150000){
+  try{
+   const ok=await Promise.all(files.map(async f=>{
+    const r=await fetch("/"+f.path+"?cb="+Date.now(),{cache:"no-store"});
+    return r.ok&&(await r.text()).trim()===f.content.trim();
+   }));
+   if(ok.every(Boolean))return true;
+  }catch(e){}
+  setStatus("Committed ✓ Waiting for GitHub Pages… "+Math.round((Date.now()-t0)/1000)+"s");
+  await new Promise(r=>setTimeout(r,4000));
+ }
+ return false;
+}
+
+async function commitCSS(){
+ const button=$("commit");
+ button.disabled=true;
+ button.textContent="Saving…";
+ setStatus("Preparing GitHub commit…");
+ try{
+  readControls();
+  const g=getLogin();
+  const files=[
+   {path:"verse-media.css",content:cssLight},
+   {path:"verse-plain.css",content:cssDark}
+  ];
+  const api=p=>`https://api.github.com/repos/${g.repo}${p}`;
+  const headers={Authorization:"Bearer "+g.token,Accept:"application/vnd.github+json","Content-Type":"application/json"};
+  const checked=async r=>{
+   if(!r.ok){
+    if([401,403,404].includes(r.status)){
+     localStorage.removeItem("gh");
+     throw new Error("GitHub "+r.status+" — login cleared. Check repository and token permissions.");
+    }
+    throw new Error("GitHub "+r.status+": "+(await r.text()).slice(0,180));
+   }
+   return r.json();
   };
+  const req=(p,body,method="POST")=>fetch(api(p),{method,headers,body:JSON.stringify(body)}).then(checked);
+  const blobs=[];
+  for(const f of files){
+   const b64=btoa(unescape(encodeURIComponent(f.content)));
+   const blob=await req("/git/blobs",{content:b64,encoding:"base64"});
+   blobs.push({path:f.path,mode:"100644",type:"blob",sha:blob.sha});
+  }
+  let committed=false;
+  for(let attempt=0;attempt<2&&!committed;attempt++){
+   try{
+    const repo=await fetch(api(""),{headers}).then(checked);
+    const branch=repo.default_branch;
+    const ref=await fetch(api("/git/ref/heads/"+branch),{headers}).then(checked);
+    const base=await fetch(api("/git/commits/"+ref.object.sha),{headers}).then(checked);
+    const tree=await req("/git/trees",{base_tree:base.tree.sha,tree:blobs});
+    const commit=await req("/git/commits",{message:"Update Verse embed styles",tree:tree.sha,parents:[ref.object.sha]});
+    await req("/git/refs/heads/"+branch,{sha:commit.sha,force:false},"PATCH");
+    committed=true;
+   }catch(e){if(attempt===1)throw e;}
+  }
+  setStatus("Committed ✓ Waiting for GitHub Pages…");
+  const live=await waitForLive(files);
+  cacheV=Date.now();
+  mountPreview();
+  setStatus(live?"Published ✓ CSS files are live. Reload the actual series page to verify.":"Committed ✓ but publication has not been confirmed yet. Check again shortly.");
+ }catch(e){setStatus("Commit failed: "+e.message);}
+ finally{button.disabled=false;button.textContent="Commit & view live";}
+}
 
-  function makeCSS(light) {
-    const s = settings, rules = [];
-    const hide = (on, sel) => { if(on) rules.push(`${sel}{display:none!important;}`); };
-    hide(s.hideSeries, selectors.series);
-    hide(s.hideArtist, selectors.artist);
-    if(s.starSize !== 100) rules.push(`${selectors.star}{transform:scale(${s.starSize/100})!important;transform-origin:center!important;}`);
-    if(s.fullDescription) rules.push(`${selectors.description}{max-height:none!important;height:auto!important;overflow:visible!important;-webkit-line-clamp:unset!important;display:block!important;--lines-count:999!important;}`);
-    hide(s.hideReadMore, selectors.readMore);
-    hide(s.hideArtworks, selectors.artworks);
-    hide(s.hideSort, selectors.sort);
-    hide(s.hideTitle, selectors.title);
-    hide(s.hideUnique, selectors.unique);
-    hide(s.hidePrice, selectors.price);
-    const gap = Math.max(0, Math.min(100, s.mat))/100;
-    rules.push(`${selectors.media}{padding:calc(15% * ${gap})!important;}`);
-    rules.push(`img,video,canvas,image,iframe{filter:${light?'hue-rotate(180deg) invert(1)':'none'}!important;}`);
-    rules.push(`:is(img,video,canvas,image,iframe) :is(img,video,canvas,image,iframe){filter:none!important;}`);
-    return `/* Generated by verse-editor.html — ${light?'light':'dark'} mode */\n/* Price and artwork-cover prefixes are documented by Verse; other selectors are candidates requiring DOM verification. */\n${rules.join("\n")}\n`;
-  }
-  function readControls() {
-    for(const k of Object.keys(DEFAULTS)) {
-      const el=$(k); settings[k] = el.type === "checkbox" ? el.checked : Number(el.value);
-    }
-    $("starSizeVal").textContent=settings.starSize+"%";
-    $("matVal").textContent=settings.mat+"%";
-    cssLight=makeCSS(true); cssDark=makeCSS(false);
-    $("css-preview").textContent=mode==="light"?cssLight:cssDark;
-    applyPreview();
-  }
-  function applyPreview() {
-    if(!embed || !ready) return;
-    try { embed.applyStyles(mode==="light"?cssLight:cssDark); setStatus("CSS submitted to Verse preview · "+mode+" mode. Check the page visually; this call alone cannot confirm selector matches."); }
-    catch(e){ready=false;setStatus("Could not apply preview styles: "+(e.message||e));}
-    $("previewShell").className="preview-shell "+mode;
-    $("darkMode").classList.toggle("active",mode==="dark");
-    $("lightMode").classList.toggle("active",mode==="light");
-  }
-  function bindControls() {
-    for(const k of Object.keys(DEFAULTS)) $(k).addEventListener("input",readControls);
-    $("darkMode").onclick=()=>{mode="dark";applyPreview();mountPreview();};
-    $("lightMode").onclick=()=>{mode="light";applyPreview();mountPreview();};
-    $("reset").onclick=()=>{settings={...DEFAULTS};for(const k of Object.keys(DEFAULTS)){const el=$(k);if(el.type==="checkbox")el.checked=settings[k];else el.value=settings[k];}readControls();};
-    $("reload").onclick=mountPreview;
-    
-    $("commit").onclick=commitCSS;
-  }
-  let cacheV=Date.now();
-  function mountPreview() {
-    ready=false;
-    previewConfirmed=false;
-    
-    
-    
-    if(frameObserver) frameObserver.disconnect();
-    $("verse-preview").innerHTML="";
-    setStatus("Loading Verse embed…");
-    const host=document.createElement("div");
-    host.setAttribute("verse-series-slug",SLUG);
-    host.setAttribute("verse-custom-styles-path",location.origin+"/"+(mode==="light"?"verse-media.css":"verse-plain.css")+"?v="+cacheV);
-    host.style.width="100%";
-    $("verse-preview").appendChild(host);
-
-    const attachFrame = () => {
-      const frame=$("verse-preview").querySelector("iframe");
-      if(!frame || frame.dataset.verseEditorObserved) return;
-      frame.dataset.verseEditorObserved="1";
-
-      // Attach before the iframe finishes loading. Do not treat mere iframe
-      // insertion as proof that Verse is ready to receive custom styles.
-      const onFrameLoad = () => {
-        if (!frame.isConnected || !embed) return;
-        ready = true;
-        applyPreview();
-
-        // Verse may finish hydrating its inner app just after the iframe load.
-        // Re-send the current stylesheet briefly, then stop.
-        let attempts = 0;
-        const retry = setInterval(() => {
-          if (!frame.isConnected || !embed || attempts++ >= 10) {
-            clearInterval(retry);
-            return;
-          }
-          try {
-            embed.applyStyles(mode === "light" ? cssLight : cssDark);
-          } catch (e) {
-            clearInterval(retry);
-            ready = false;
-            setStatus("Verse iframe loaded, but applyStyles() failed: " + (e.message || e));
-          }
-        }, 600);
-      };
-
-      frame.addEventListener("load", onFrameLoad, {once:true});
-
-      // If the observer found an iframe after its load event already fired,
-      // don't silently assume success. Give the SDK a moment, then explicitly
-      // run the same style-application path and report that it was a retry.
-      setTimeout(() => {
-        if (!ready && frame.isConnected && embed) {
-          try {
-            embed.applyStyles(mode === "light" ? cssLight : cssDark);
-            ready = true;
-            $("previewShell").className = "preview-shell " + mode;
-            $("darkMode").classList.toggle("active", mode === "dark");
-            $("lightMode").classList.toggle("active", mode === "light");
-            setStatus("Iframe detected. CSS was submitted through Verse; please check whether the preview visibly changes.");
-          } catch (e) {
-            setStatus("Iframe detected, but Verse rejected applyStyles(): " + (e.message || e));
-          }
-        }
-      }, 1800);
-    };
-
-    frameObserver=new MutationObserver(attachFrame);
-    frameObserver.observe($("verse-preview"),{childList:true,subtree:true});
-    try {
-      embed=new VerseEmbed({baseUrl:"https://iframe.verse.works",minHeight:620});
-      embed.initialize();
-      attachFrame();
-    } catch(e) {
-      setStatus("Could not initialize Verse: "+e.message);
-      return;
-    }
-    const started=Date.now();
-    const poll=()=>{
-      attachFrame();
-      if(!ready && Date.now()-started<20000) setTimeout(poll,250);
-      else if(!ready) setStatus("Verse iframe not detected. Check that the domain is allowlisted and the embed has loaded.");
-    };
-    poll();
-  }
-  function getLogin() {
-    let g=null;try{g=JSON.parse(localStorage.gh||"null");}catch(e){}
-    if(!g) {
-      const repo=(prompt("GitHub repository (owner/name)",REPO_DEFAULT)||"").trim().replace(/^https?:\/\/github\.com\//,"").replace(/\.git$/,"").replace(/\/$/,"");
-      const token=(prompt("GitHub token (Contents: read and write)")||"").trim();
-      if(!/^[^\/\s]+\/[^\/\s]+$/.test(repo)||!token) throw new Error("Repository or token was not supplied.");
-      g={repo,token};localStorage.gh=JSON.stringify(g);
-    }
-    return g;
-  }
-  async function waitForLive(files){
-    const t0=Date.now();
-    while(Date.now()-t0<150000){
-      try{
-        const ok=await Promise.all(files.map(async f=>{const r=await fetch("/"+f.path+"?cb="+Date.now(),{cache:"no-store"});return r.ok&&(await r.text()).trim()===f.content.trim();}));
-        if(ok.every(Boolean)) return true;
-      }catch(e){}
-      setStatus("Committed ✓ Waiting for GitHub Pages to publish… "+Math.round((Date.now()-t0)/1000)+"s");
-      await new Promise(r=>setTimeout(r,4000));
-    }
-    return false;
-  }
-  async function commitCSS() {
-    const button=$("commit");button.disabled=true;button.textContent="Saving…";setStatus("Preparing GitHub commit…");
-    try {
-      const g=getLogin(), files=[
-        {path:"verse-media.css",content:cssLight},
-        {path:"verse-plain.css",content:cssDark}
-      ];
-      const api=p=>`https://api.github.com/repos/${g.repo}${p}`;
-      const headers={Authorization:"Bearer "+g.token,Accept:"application/vnd.github+json","Content-Type":"application/json"};
-      const checked=async r=>{if(!r.ok){if([401,403,404].includes(r.status)){localStorage.removeItem("gh");throw new Error("GitHub "+r.status+" — login cleared. Check the repository and token permissions.");}throw new Error("GitHub "+r.status+": "+(await r.text()).slice(0,180));}return r.json();};
-      const req=(p,body,method="POST")=>fetch(api(p),{method,headers,body:JSON.stringify(body)}).then(checked);
-      const blobs=[];
-      for(const f of files){
-        const b64=btoa(unescape(encodeURIComponent(f.content)));
-        const blob=await req("/git/blobs",{content:b64,encoding:"base64"});
-        blobs.push({path:f.path,mode:"100644",type:"blob",sha:blob.sha});
-      }
-      for(let attempt=0;attempt<2;attempt++){
-        try{
-          const repo=await fetch(api(""),{headers}).then(checked),branch=repo.default_branch;
-          const ref=await fetch(api("/git/ref/heads/"+branch),{headers}).then(checked);
-          const base=await fetch(api("/git/commits/"+ref.object.sha),{headers}).then(checked);
-          const tree=await req("/git/trees",{base_tree:base.tree.sha,tree:blobs});
-          const commit=await req("/git/commits",{message:"Update Verse embed styles",tree:tree.sha,parents:[ref.object.sha]});
-          await req("/git/refs/heads/"+branch,{sha:commit.sha,force:false},"PATCH");
-          break;
-        }catch(e){if(attempt===1)throw e;}
-      }
-      setStatus("Committed ✓ Waiting for GitHub Pages to publish…");
-      const live=await waitForLive(files);
-      cacheV=Date.now(); mountPreview();
-      setStatus(live?"Published ✓ Preview reloaded from the live CSS files.":"Committed ✓ but the site hasn’t published yet — press Reload preview in a minute.");
-    }catch(e){setStatus("Commit failed: "+e.message);}
-    finally{button.disabled=false;button.textContent="Save & preview";}
-  }
-  bindControls();readControls();mountPreview();
+bindControls();
+renderMapperItems();
+readControls();
+mountPreview();
 })();
 </script>
 </body>
