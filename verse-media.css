@@ -1,0 +1,5 @@
+/* Loaded inside the Verse frame (verse-custom-styles-path). The page inverts this copy of the embed to make it light;
+   this puts the artworks back to their true colours: the exact reverse of that inversion, so nothing is lost.
+   Elements nested in another matching element are left alone, so nothing is reversed twice. */
+img, video, canvas, image, iframe { filter: hue-rotate(180deg) invert(1) !important; }
+:is(img, video, canvas, image, iframe) :is(img, video, canvas, image, iframe) { filter: none !important; }

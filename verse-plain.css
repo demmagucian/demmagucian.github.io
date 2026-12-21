@@ -1,0 +1,2 @@
+/* Loaded inside the Verse frame in the dark tone (Verse as it is): makes sure the artworks are left exactly as they are. */
+img, video, canvas, image, iframe { filter: none !important; }
