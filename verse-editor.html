@@ -1,423 +1,865 @@
- 
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Verse CSS Editor — Demma Guciàn</title>
+<title>Verse Studio — Demma Guciàn</title>
 <script src="https://unpkg.com/verse-embedded@1.1.5/dist/verse-embedded.js"></script>
+
 <style>
-:root{color-scheme:dark;--bg:#111;--panel:#191919;--line:#333;--ink:#eee;--muted:#999;--accent:#d8c59d}
+:root{
+  color-scheme:dark;
+  --bg:#111;--panel:#191919;--line:#333;
+  --ink:#eee;--muted:#999;--accent:#d8c59d
+}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+html,body{
+  margin:0;min-height:100%;background:var(--bg);
+  color:var(--ink);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
+}
 body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-header{position:sticky;top:0;z-index:5;background:#111f;border-bottom:1px solid var(--line);backdrop-filter:blur(14px);padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.brand{font-size:14px;letter-spacing:.02em;margin-right:auto}
+header{
+  position:sticky;top:0;z-index:5;background:#111f;
+  border-bottom:1px solid var(--line);
+  backdrop-filter:blur(14px);
+  padding:12px 16px;display:flex;align-items:center;
+  gap:10px;flex-wrap:wrap
+}
+.brand{font-size:14px;margin-right:auto}
 .brand span{color:var(--muted);font-weight:400}
 button,select,input{font:inherit;color:inherit}
-button{background:#242424;border:1px solid #454545;border-radius:9px;padding:9px 12px;min-height:40px;cursor:pointer}
-button.primary{background:#e9e1d2;color:#171717;border-color:#e9e1d2;font-weight:650}
+button{
+  background:#242424;border:1px solid #454545;
+  border-radius:9px;padding:9px 12px;min-height:40px
+}
+button.primary{
+  background:#e9e1d2;color:#171717;
+  border-color:#e9e1d2;font-weight:650
+}
 button.active{border-color:var(--accent);color:var(--accent)}
-button:disabled{opacity:.45;cursor:not-allowed}
-main{display:grid;grid-template-columns:minmax(270px,340px) minmax(0,1fr);min-height:calc(100vh - 60px)}
-aside{border-right:1px solid var(--line);padding:16px;overflow:auto;max-height:calc(100vh - 60px)}
-.preview-area{padding:16px;min-width:0;display:flex;flex-direction:column;gap:12px}
-h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-weight:600;margin:20px 0 10px}
+button:disabled{opacity:.45}
+main{
+  display:grid;grid-template-columns:minmax(270px,370px) minmax(0,1fr);
+  min-height:calc(100vh - 60px)
+}
+aside{
+  border-right:1px solid var(--line);
+  padding:16px;overflow:auto;max-height:calc(100vh - 60px)
+}
+.preview-area{
+  padding:16px;min-width:0;display:flex;
+  flex-direction:column;gap:12px
+}
+h2{
+  font-size:12px;text-transform:uppercase;
+  letter-spacing:.12em;color:var(--muted);
+  font-weight:600;margin:20px 0 10px
+}
 h2:first-child{margin-top:0}
-.control{padding:10px 0;border-bottom:1px solid #292929}
+.control{padding:12px 0;border-bottom:1px solid #292929}
 .control-top{display:flex;justify-content:space-between;gap:10px;align-items:center}
-.control label{font-size:13px}
-.value{color:var(--muted);font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;accent-color:var(--accent);margin:12px 0 2px;min-height:24px}
-.switch{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.switch input{width:20px;height:20px;accent-color:#d8c59d}
 .note{color:var(--muted);font-size:12px;line-height:1.5}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.status{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;background:#1d1b16;border:1px solid #a98b55;border-radius:10px;padding:10px 14px;color:#eadfc4;font-size:14px;line-height:1.4;box-shadow:0 8px 30px #000a}
+.status{
+  position:fixed;left:12px;right:12px;
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  z-index:50;background:#1d1b16;border:1px solid #a98b55;
+  border-radius:10px;padding:10px 14px;color:#eadfc4;
+  font-size:14px;line-height:1.4;box-shadow:0 8px 30px #000a
+}
 .status:empty{display:none}
-.preview-shell{background:#222;border:1px solid #444;border-radius:12px;overflow:hidden;min-height:560px;flex:1;position:relative}
+.preview-shell{
+  background:#222;border:1px solid #444;
+  border-radius:12px;overflow:hidden;
+  min-height:560px;flex:1;position:relative
+}
 .preview-shell.light{background:#e4dfd8;color:#151515}
 .preview-shell.dark{background:#080808}
 #verse-preview{width:100%;min-height:560px;max-width:100%;overflow:hidden}
-#verse-preview iframe{width:100%!important;max-width:100%!important;border:0!important;display:block}
-.preview-shell.light #verse-preview iframe{filter:invert(1) hue-rotate(180deg)!important}
-.preview-caption{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
-details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#151515}
+#verse-preview iframe{
+  width:100%!important;max-width:100%!important;
+  border:0!important;display:block
+}
+.preview-shell.light #verse-preview iframe{
+  filter:invert(1) hue-rotate(180deg)!important
+}
+.preview-caption{
+  display:flex;justify-content:space-between;
+  gap:10px;align-items:center;flex-wrap:wrap
+}
+details{
+  border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;background:#151515
+}
 summary{cursor:pointer;color:#ccc;font-size:12px}
-#css-preview{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 ui-monospace,SFMono-Regular,monospace;color:#c9c9c9;margin:10px 0 0;max-height:240px;overflow:auto}
-.mode{display:flex;gap:4px;padding:3px;background:#222;border:1px solid #444;border-radius:10px}
-.mode button{border:0;background:transparent;min-height:34px;padding:6px 10px}
+#css-preview{
+  white-space:pre-wrap;overflow-wrap:anywhere;
+  font:11px/1.5 ui-monospace,monospace;
+  color:#c9c9c9;margin:10px 0 0;
+  max-height:280px;overflow:auto
+}
+.mode{
+  display:flex;gap:4px;padding:3px;
+  background:#222;border:1px solid #444;border-radius:10px
+}
+.mode button{
+  border:0;background:transparent;
+  min-height:34px;padding:6px 10px
+}
 .mode button.active{background:#3a352c;color:#f3dfb7}
-.warning{border-left:2px solid #a98b55;padding:8px 10px;color:#c9b995;font-size:12px;background:#211e18;margin-top:10px}
-.mapper-item{border:1px solid #383838;border-radius:9px;padding:10px;margin:9px 0;background:#171717}
-.mapper-item strong{display:block;overflow-wrap:anywhere;margin-bottom:5px}
-.mapper-item code{font-size:11px;color:#aaa;overflow-wrap:anywhere;display:block}
-.mapper-actions{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
-.mapper-actions button{flex:1}
-.mapper-actions button.chosen{border-color:var(--accent);color:var(--accent);background:#302a20}
-#mapperFile{display:none}
+.import-box{
+  border:1px solid var(--line);border-radius:10px;
+  padding:12px;margin:12px 0;background:#151515
+}
+.import-box input[type=file]{max-width:100%;font-size:12px}
+.import-list{display:grid;gap:0;margin-top:10px}
+.field{margin-top:10px}
+.field label{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+.field input,.field select{
+  width:100%;background:#222;color:#eee;
+  border:1px solid #444;border-radius:6px;
+  padding:9px;min-width:0
+}
+.field input[type=checkbox]{width:18px;height:18px}
+.item-actions{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.item-actions button{min-height:34px;padding:6px 10px}
+.item-name{font-size:13px;font-weight:600}
+.item-selector{font:11px/1.5 ui-monospace,monospace;color:#aebed2;overflow-wrap:anywhere;margin-top:5px}
+.item-card{padding:12px 0;border-bottom:1px solid #303030}
 @media(max-width:800px){
- main{grid-template-columns:1fr}
- aside{max-height:none;border-right:0;border-bottom:1px solid var(--line)}
- .preview-area{min-height:70vh;padding:10px}
- .preview-shell,#verse-preview{min-height:620px}
- header{padding:10px}
+  main{grid-template-columns:1fr}
+  aside{max-height:none;border-right:0;border-bottom:1px solid var(--line)}
+  .preview-area{min-height:70vh;padding:10px}
+  .preview-shell,#verse-preview{min-height:620px}
+  header{padding:10px}
 }
 </style>
 </head>
+
 <body>
 <header>
- <div class="brand">DEMMAGUCIÀ <span>/ Verse editor</span></div>
- <div class="mode" aria-label="Preview mode">
-  <button id="darkMode" class="active" type="button">Dark</button>
-  <button id="lightMode" type="button">Light</button>
- </div>
- <button id="reset" type="button">Reset</button>
- <button id="commit" class="primary" type="button">Commit &amp; view live</button>
+  <div class="brand">DEMMAGUCIÀ <span>/ Verse Studio</span></div>
+  <div class="mode">
+    <button id="darkMode" class="active" type="button">Dark</button>
+    <button id="lightMode" type="button">Light</button>
+  </div>
+  <button id="commit" class="primary" type="button">Save &amp; preview</button>
 </header>
 
 <main>
 <aside>
- <h2>Mapper items</h2>
- <div class="toolbar">
-  <button id="importMapper" type="button">Import Mapper JSON</button>
-  <button id="clearMapper" type="button">Clear items</button>
-  <input id="mapperFile" type="file" accept=".json,application/json">
- </div>
- <div class="note">Import the JSON exported by Verse Mapper. Choose how each selected element should be hidden.</div>
- <div id="mapperItems"></div>
- <div class="warning">Hide preserves the element's layout space and attempts to keep its descendants visible. Hide parent removes the element and all its descendants from layout.</div>
+  <h2>Mapper items</h2>
 
- <h2>Left column</h2>
- <div class="control switch"><label for="hideSeries">Hide “Series”</label><input id="hideSeries" type="checkbox" checked></div>
- <div class="control switch"><label for="hideArtist">Hide artist name</label><input id="hideArtist" type="checkbox" checked></div>
- <div class="control">
-  <div class="control-top"><label for="starSize">Favourite star size</label><span class="value" id="starSizeVal">70%</span></div>
-  <input id="starSize" type="range" min="20" max="100" value="70">
- </div>
- <div class="control switch"><label for="fullDescription">Show full description</label><input id="fullDescription" type="checkbox" checked></div>
- <div class="control switch"><label for="hideReadMore">Hide “Read more / less”</label><input id="hideReadMore" type="checkbox" checked></div>
+  <div class="import-box">
+    <div class="note">
+      Import the JSON exported by Verse Mapper.
+      Each item becomes an editable Editor control.
+    </div>
+    <div class="toolbar" style="margin-top:9px">
+      <input id="mapperFile" type="file" accept=".json,application/json">
+      <button id="importMapper" type="button">Import JSON</button>
+    </div>
+    <div class="note" id="importStatus" aria-live="polite">
+      No Mapper file imported.
+    </div>
+  </div>
 
- <h2>Right column</h2>
- <div class="control switch"><label for="hideArtworks">Hide “Artworks” heading</label><input id="hideArtworks" type="checkbox" checked></div>
- <div class="control switch"><label for="hideSort">Hide sort menu</label><input id="hideSort" type="checkbox" checked></div>
+  <div class="toolbar" style="justify-content:space-between;margin:12px 0">
+    <strong>Editable targets</strong>
+    <button id="clearItems" type="button">Clear all</button>
+  </div>
 
- <h2>Artwork cards</h2>
- <div class="control switch"><label for="hideTitle">Hide artwork title</label><input id="hideTitle" type="checkbox" checked></div>
- <div class="control switch"><label for="hideUnique">Hide “Unique” label</label><input id="hideUnique" type="checkbox" checked></div>
- <div class="control switch"><label for="hidePrice">Hide price</label><input id="hidePrice" type="checkbox" checked></div>
- <div class="control">
-  <div class="control-top"><label for="mat">Passe-partout spacing</label><span class="value" id="matVal">25%</span></div>
-  <input id="mat" type="range" min="0" max="100" value="25">
-  <div class="note">100% = original spacing. 25% = reduce spacing by 75%.</div>
- </div>
+  <div id="importedItems" class="import-list">
+    <div class="note">No items yet.</div>
+  </div>
 </aside>
 
 <section class="preview-area">
- <div class="preview-caption">
-  <div><strong>Live Verse preview</strong><div class="note">The actual series embed, not a mock-up.</div></div>
-  <div class="toolbar"><button id="reload" type="button">Reload preview</button></div>
- </div>
- <div id="previewShell" class="preview-shell dark"><div id="verse-preview"></div></div>
- <div class="status" id="status">Loading Verse embed…</div>
- <details>
-  <summary>Generated CSS preview (read-only)</summary>
-  <pre id="css-preview"></pre>
- </details>
- <div class="note">Commit publishes both CSS files to GitHub Pages. The live site is the final verification; the embedded preview may not confirm that every selector matches.</div>
+  <div class="preview-caption">
+    <div>
+      <strong>Live Verse preview</strong>
+      <div class="note">Your actual series embed, not a mock-up.</div>
+    </div>
+    <button id="reload" type="button">Reload preview</button>
+  </div>
+
+  <div id="previewShell" class="preview-shell dark">
+    <div id="verse-preview"></div>
+  </div>
+
+  <div class="status" id="status">Loading Verse embed…</div>
+
+  <details>
+    <summary>Generated CSS preview</summary>
+    <pre id="css-preview"></pre>
+  </details>
+
+  <div class="note">
+    Save &amp; preview commits both CSS files to GitHub.
+    The preview reloads after publication.
+  </div>
 </section>
 </main>
 
 <script>
 (() => {
 "use strict";
+
 if(new URLSearchParams(location.search).get("admin")!=="1"){
- document.body.innerHTML='<main style="display:block;min-height:100vh;padding:32px;font:15px/1.5 sans-serif;color:#eee;background:#111"><h1>Verse editor</h1><p>Open this page with ?admin=1 to use the editor.</p></main>';
- return;
+  document.body.innerHTML=
+    '<main style="display:block;padding:32px;color:#eee;background:#111">Open this page with ?admin=1.</main>';
+  return;
 }
 
 const REPO_DEFAULT="demmagucian/demmagucian.github.io";
 const SLUG="study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian";
-const DEFAULTS={hideSeries:true,hideArtist:true,starSize:70,fullDescription:true,hideReadMore:true,hideArtworks:true,hideSort:true,hideTitle:true,hideUnique:true,hidePrice:true,mat:25};
 const $=id=>document.getElementById(id);
-let settings={...DEFAULTS},mode="dark",embed=null,ready=false,cssLight="",cssDark="",frameObserver=null;
-let mapperItems=[];
 
-const setStatus=s=>$("status").textContent=s;
-const selectors={
- series:'[class*="CollDescSection_topicContainer"]',
- artist:'[class*="CollDescSection_titleContent"] > p',
- star:'[class*="WatchlistButton_starButton"]',
- description:'[class*="Truncate_content"]',
- readMore:'[class*="Truncate_readmoreBtn"]',
- artworks:'[class*="CollMultiPMSection_topPanel"] > h3',
- sort:'[class*="CollMultiPMSection_dropdown"]',
- title:'[class*="GenericItemThumbnail_details__"]',
- unique:'[class*="ArtworkEditionsStats_editionDetail"]',
- price:'[class*="ExploreArtworkThumbnail_marketingStats"]',
- media:'[class*="StyledExploreThumbnail_coverWrapper"]'
-};
+let mode="dark";
+let embed=null;
+let ready=false;
+let cssLight="";
+let cssDark="";
+let importedItems=[];
+let frameObserver=null;
+let cacheV=Date.now();
+
+function setStatus(s){$("status").textContent=s;}
+
+function safeNumber(value,min,max,fallback){
+  const n=Number(value);
+  return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;
+}
 
 function makeCSS(light){
- const s=settings,rules=[];
- const hide=(on,sel)=>{if(on)rules.push(`${sel}{display:none!important;}`);};
- hide(s.hideSeries,selectors.series);
- hide(s.hideArtist,selectors.artist);
- if(s.starSize!==100)rules.push(`${selectors.star}{transform:scale(${s.starSize/100})!important;transform-origin:center!important;}`);
- if(s.fullDescription)rules.push(`${selectors.description}{max-height:none!important;height:auto!important;overflow:visible!important;-webkit-line-clamp:unset!important;display:block!important;--lines-count:999!important;}`);
- hide(s.hideReadMore,selectors.readMore);
- hide(s.hideArtworks,selectors.artworks);
- hide(s.hideSort,selectors.sort);
- hide(s.hideTitle,selectors.title);
- hide(s.hideUnique,selectors.unique);
- hide(s.hidePrice,selectors.price);
- const gap=Math.max(0,Math.min(100,s.mat))/100;
- rules.push(`${selectors.media}{padding:calc(15% * ${gap})!important;}`);
- rules.push(`img,video,canvas,image,iframe{filter:${light?'hue-rotate(180deg) invert(1)':'none'}!important;}`);
- rules.push(`:is(img,video,canvas,image,iframe) :is(img,video,canvas,image,iframe){filter:none!important;}`);
+  const rules=[];
 
- for(const item of mapperItems){
-  if(!item.selector)continue;
-  try{
-   if(item.action==="parent"){
-    rules.push(`${item.selector}{display:none!important;}`);
-   }else{
-    rules.push(`${item.selector}{visibility:hidden!important;}`);
-    rules.push(`${item.selector} *{visibility:visible!important;}`);
-   }
-  }catch(e){console.warn("Invalid Mapper selector",item.selector);}
- }
- return `/* Generated by Verse Editor — ${light?"light":"dark"} mode */\n${rules.join("\n")}\n`;
+  importedItems.forEach(item=>{
+    if(item.enabled===false || !item.selector)return;
+
+    const s=item.selector.trim();
+    if(!s)return;
+
+    if(item.action==="parent"){
+      rules.push(`${s}{display:none!important;}`);
+    }else{
+      rules.push(`${s}{visibility:hidden!important;}`);
+      rules.push(`${s} *{visibility:visible!important;}`);
+    }
+
+    if(item.keepExpanded){
+      /*
+       * Hide the retract button.
+       * Override common collapsed/hidden states in its containing area.
+       * Actual Verse markup must be checked for complete compatibility.
+       */
+      rules.push(`${s}{display:none!important;}`);
+      rules.push(
+        `${s}:is(button,[role="button"]){display:none!important;}`
+      );
+
+      rules.push(
+        `${s}:is(button,[role="button"]) ~ *{display:block!important;visibility:visible!important;max-height:none!important;height:auto!important;opacity:1!important;overflow:visible!important;}`
+      );
+
+      rules.push(
+        `${s}:is(button,[role="button"]) ~ *[hidden],${s}:is(button,[role="button"]) ~ *[aria-hidden="true"]{display:block!important;visibility:visible!important;max-height:none!important;height:auto!important;opacity:1!important;}`
+      );
+    }
+
+    const width=safeNumber(item.width,1,100,100);
+    const align=["left","center","right"].includes(item.align)
+      ?item.align:"left";
+
+    const declarations=[
+      `width:${width}%!important`,
+      `max-width:${width}%!important`
+    ];
+
+    if(align==="center"){
+      declarations.push("margin-left:auto!important");
+      declarations.push("margin-right:auto!important");
+      declarations.push("text-align:center!important");
+    }else if(align==="right"){
+      declarations.push("margin-left:auto!important");
+      declarations.push("margin-right:0!important");
+      declarations.push("text-align:right!important");
+    }else{
+      declarations.push("margin-left:0!important");
+      declarations.push("margin-right:auto!important");
+      declarations.push("text-align:left!important");
+    }
+
+    const position=["normal","relative","absolute","fixed"].includes(item.position)
+      ?item.position:"normal";
+
+    if(position!=="normal"){
+      declarations.push(`position:${position}!important`);
+      declarations.push(`left:${safeNumber(item.x,-100,100,0)}%!important`);
+      declarations.push(`top:${safeNumber(item.y,-100,100,0)}%!important`);
+    }
+
+    rules.push(`${s}{${declarations.join(";")};}`);
+  });
+
+  rules.push(
+    `img,video,canvas,image,iframe{filter:${
+      light?"hue-rotate(180deg) invert(1)":"none"
+    }!important;}`
+  );
+
+  rules.push(
+    `:is(img,video,canvas,image,iframe) :is(img,video,canvas,image,iframe){filter:none!important;}`
+  );
+
+  return `/* Generated by Verse Studio — ${light?"light":"dark"} mode */\n${rules.join("\n")}\n`;
 }
 
 function readControls(){
- for(const k of Object.keys(DEFAULTS)){
-  const el=$(k);
-  settings[k]=el.type==="checkbox"?el.checked:Number(el.value);
- }
- $("starSizeVal").textContent=settings.starSize+"%";
- $("matVal").textContent=settings.mat+"%";
- cssLight=makeCSS(true);
- cssDark=makeCSS(false);
- $("css-preview").textContent=mode==="light"?cssLight:cssDark;
- applyPreview();
+  cssLight=makeCSS(true);
+  cssDark=makeCSS(false);
+  $("css-preview").textContent=mode==="light"?cssLight:cssDark;
+  applyPreview();
 }
 
 function applyPreview(){
- $("previewShell").className="preview-shell "+mode;
- $("darkMode").classList.toggle("active",mode==="dark");
- $("lightMode").classList.toggle("active",mode==="light");
- if(!embed||!ready)return;
- try{
-  embed.applyStyles(mode==="light"?cssLight:cssDark);
-  setStatus("CSS submitted to Verse preview. Verify the published result on the live site.");
- }catch(e){
-  ready=false;
-  setStatus("Could not apply preview styles: "+(e.message||e));
- }
-}
-
-function renderMapperItems(){
- const root=$("mapperItems");
- root.innerHTML="";
- if(!mapperItems.length){
-  root.innerHTML='<div class="note" style="padding:12px 0">No Mapper items imported.</div>';
-  readControls();
-  return;
- }
- mapperItems.forEach((item,index)=>{
-  const card=document.createElement("div");
-  card.className="mapper-item";
-  const name=document.createElement("strong");
-  name.textContent=item.name||item.label||("Item "+(index+1));
-  const selector=document.createElement("code");
-  selector.textContent=item.selector||"No selector";
-  const actions=document.createElement("div");
-  actions.className="mapper-actions";
-  const hide=document.createElement("button");
-  hide.type="button";hide.textContent="Hide";
-  hide.className=item.action!=="parent"?"chosen":"";
-  hide.onclick=()=>{item.action="hide";renderMapperItems();};
-  const parent=document.createElement("button");
-  parent.type="button";parent.textContent="Hide parent";
-  parent.className=item.action==="parent"?"chosen":"";
-  parent.onclick=()=>{item.action="parent";renderMapperItems();};
-  actions.append(hide,parent);
-  card.append(name,selector,actions);
-  root.append(card);
- });
- readControls();
-}
-
-function importMapper(data){
- if(!data||data.format!=="verse-mapper-export"||!Array.isArray(data.items)){
-  throw new Error("This does not look like a supported Verse Mapper export.");
- }
- const incoming=data.items.filter(x=>x&&typeof x.selector==="string"&&x.selector.trim());
- if(!incoming.length)throw new Error("The JSON contains no usable selectors.");
- mapperItems=incoming.map(x=>({
-  name:String(x.name||x.label||x.tag||"Unnamed item"),
-  selector:x.selector,
-  action:x.action==="parent"?"parent":"hide"
- }));
- renderMapperItems();
- setStatus("Imported "+mapperItems.length+" Mapper items. Choose Hide or Hide parent for each item.");
-}
-
-$("importMapper").onclick=()=>$("mapperFile").click();
-$("mapperFile").addEventListener("change",async e=>{
- const file=e.target.files&&e.target.files[0];
- if(!file)return;
- try{importMapper(JSON.parse(await file.text()));}
- catch(err){setStatus("Import failed: "+err.message);}
- e.target.value="";
-});
-$("clearMapper").onclick=()=>{
- mapperItems=[];
- renderMapperItems();
- setStatus("Mapper items cleared.");
-};
-
-function bindControls(){
- for(const k of Object.keys(DEFAULTS))$(k).addEventListener("input",readControls);
- $("darkMode").onclick=()=>{mode="dark";readControls();mountPreview();};
- $("lightMode").onclick=()=>{mode="light";readControls();mountPreview();};
- $("reset").onclick=()=>{
-  settings={...DEFAULTS};
-  for(const k of Object.keys(DEFAULTS)){
-   const el=$(k);
-   if(el.type==="checkbox")el.checked=settings[k];else el.value=settings[k];
+  if(embed&&ready){
+    try{
+      embed.applyStyles(mode==="light"?cssLight:cssDark);
+      setStatus("CSS submitted to Verse preview · "+mode+" mode.");
+    }catch(e){
+      setStatus("Preview styling error: "+e.message);
+    }
   }
-  readControls();
- };
- $("reload").onclick=mountPreview;
- $("commit").onclick=commitCSS;
+
+  $("previewShell").className="preview-shell "+mode;
+  $("darkMode").classList.toggle("active",mode==="dark");
+  $("lightMode").classList.toggle("active",mode==="light");
 }
 
-let cacheV=Date.now();
+function field(label,control){
+  const wrap=document.createElement("div");
+  wrap.className="field";
+  const l=document.createElement("label");
+  l.textContent=label;
+  wrap.append(l,control);
+  return wrap;
+}
+
+function makeInput(value,type="text"){
+  const el=document.createElement("input");
+  el.type=type;
+  el.value=value;
+  return el;
+}
+
+function makeSelect(options,value){
+  const el=document.createElement("select");
+  options.forEach(([v,label])=>{
+    const o=document.createElement("option");
+    o.value=v;
+    o.textContent=label;
+    el.append(o);
+  });
+  el.value=value;
+  return el;
+}
+
+function renderImportedItems(){
+  const root=$("importedItems");
+  root.innerHTML="";
+
+  if(!importedItems.length){
+    const empty=document.createElement("div");
+    empty.className="note";
+    empty.textContent="No items yet. Import a Mapper JSON file.";
+    root.append(empty);
+    return;
+  }
+
+  importedItems.forEach((item,index)=>{
+    const card=document.createElement("div");
+    card.className="item-card";
+
+    const top=document.createElement("div");
+    top.className="item-actions";
+
+    const name=makeInput(item.label||`Mapped item ${index+1}`);
+    name.addEventListener("input",()=>item.label=name.value);
+
+    const enabled=document.createElement("input");
+    enabled.type="checkbox";
+    enabled.checked=item.enabled!==false;
+    enabled.title="Enable this item";
+    enabled.addEventListener("change",()=>{
+      item.enabled=enabled.checked;
+      readControls();
+    });
+
+    top.append(name,enabled);
+    card.append(top);
+
+    const selectorText=document.createElement("div");
+    selectorText.className="item-selector";
+    selectorText.textContent=item.selector;
+    card.append(selectorText);
+
+    const selector=makeInput(item.selector);
+    selector.style.fontFamily="monospace";
+    selector.addEventListener("change",()=>{
+      item.selector=selector.value.trim();
+      selectorText.textContent=item.selector;
+      readControls();
+    });
+    card.append(field("CSS selector",selector));
+
+    const action=makeSelect([
+      ["hide","Hide · keep children visible"],
+      ["parent","Hide parent · hide everything inside"]
+    ],item.action||"hide");
+
+    action.addEventListener("change",()=>{
+      item.action=action.value;
+      readControls();
+    });
+    card.append(field("Visibility action",action));
+
+    const align=makeSelect([
+      ["left","Left"],
+      ["center","Center"],
+      ["right","Right"]
+    ],item.align||"left");
+
+    align.addEventListener("change",()=>{
+      item.align=align.value;
+      readControls();
+    });
+    card.append(field("Alignment",align));
+
+    const position=makeSelect([
+      ["normal","Normal flow"],
+      ["relative","Relative"],
+      ["absolute","Absolute"],
+      ["fixed","Fixed"]
+    ],item.position||"normal");
+
+    position.addEventListener("change",()=>{
+      item.position=position.value;
+      renderImportedItems();
+      readControls();
+    });
+    card.append(field("Positioning",position));
+
+    const width=makeInput(item.width??100,"number");
+    width.min=1;width.max=100;width.step=1;
+    width.addEventListener("change",()=>{
+      item.width=safeNumber(width.value,1,100,100);
+      readControls();
+    });
+    card.append(field("Width (%)",width));
+
+    if(item.position&&item.position!=="normal"){
+      const x=makeInput(item.x??0,"number");
+      x.addEventListener("change",()=>{
+        item.x=safeNumber(x.value,-100,100,0);
+        readControls();
+      });
+
+      const y=makeInput(item.y??0,"number");
+      y.addEventListener("change",()=>{
+        item.y=safeNumber(y.value,-100,100,0);
+        readControls();
+      });
+
+      const grid=document.createElement("div");
+      grid.style.display="grid";
+      grid.style.gridTemplateColumns="1fr 1fr";
+      grid.style.gap="8px";
+      grid.append(
+        field("Horizontal offset (%)",x),
+        field("Vertical offset (%)",y)
+      );
+      card.append(grid);
+    }
+
+    const expandedRow=document.createElement("div");
+    expandedRow.className="item-actions";
+    expandedRow.style.marginTop="12px";
+
+    const expandedLabel=document.createElement("span");
+    expandedLabel.textContent="Keep details expanded";
+
+    const expanded=document.createElement("input");
+    expanded.type="checkbox";
+    expanded.checked=!!item.keepExpanded;
+    expanded.addEventListener("change",()=>{
+      item.keepExpanded=expanded.checked;
+      readControls();
+    });
+
+    expandedRow.append(expandedLabel,expanded);
+    card.append(expandedRow);
+
+    const remove=document.createElement("button");
+    remove.textContent="Remove item";
+    remove.style.marginTop="12px";
+    remove.onclick=()=>{
+      importedItems.splice(index,1);
+      renderImportedItems();
+      readControls();
+    };
+    card.append(remove);
+
+    root.append(card);
+  });
+}
+
+function importMapperFile(){
+  const file=$("mapperFile").files?.[0];
+
+  if(!file){
+    $("importStatus").textContent="Choose a Mapper JSON file first.";
+    return;
+  }
+
+  file.text().then(raw=>{
+    try{
+      const data=JSON.parse(raw);
+
+      if(
+        data.format!=="verse-mapper-export" ||
+        !Array.isArray(data.items)
+      ){
+        throw new Error("Unsupported Mapper JSON format.");
+      }
+
+      const incoming=data.items
+        .filter(x=>x&&typeof x.selector==="string"&&x.selector.trim())
+        .map(x=>({
+          label:String(x.label||x.name||x.className||x.selector),
+          selector:x.selector.trim(),
+          action:x.action==="parent"?"parent":"hide",
+          align:["left","center","right"].includes(x.align)?x.align:"left",
+          position:["normal","relative","absolute","fixed"].includes(x.position)
+            ?x.position:"normal",
+          x:safeNumber(x.x,-100,100,0),
+          y:safeNumber(x.y,-100,100,0),
+          width:safeNumber(x.width,1,100,100),
+          keepExpanded:!!x.keepExpanded,
+          enabled:true
+        }));
+
+      if(!incoming.length){
+        throw new Error("No valid selectors found in this JSON.");
+      }
+
+      const bySelector=new Map(
+        importedItems.map(item=>[item.selector,item])
+      );
+
+      incoming.forEach(item=>{
+        bySelector.set(item.selector,item);
+      });
+
+      importedItems=[...bySelector.values()];
+
+      renderImportedItems();
+      readControls();
+
+      $("importStatus").textContent=
+        `${incoming.length} imported · ${importedItems.length} editable targets.`;
+
+    }catch(e){
+      $("importStatus").textContent="Import failed: "+e.message;
+    }
+  }).catch(e=>{
+    $("importStatus").textContent="Could not read file: "+e.message;
+  });
+}
 
 function mountPreview(){
- ready=false;
- if(frameObserver)frameObserver.disconnect();
- $("verse-preview").innerHTML="";
- setStatus("Loading Verse embed…");
- const host=document.createElement("div");
- host.setAttribute("verse-series-slug",SLUG);
- host.setAttribute("verse-custom-styles-path",location.origin+"/"+(mode==="light"?"verse-media.css":"verse-plain.css")+"?v="+cacheV);
- host.style.width="100%";
- $("verse-preview").appendChild(host);
+  ready=false;
 
- const attachFrame=()=>{
-  const frame=$("verse-preview").querySelector("iframe");
-  if(!frame||frame.dataset.verseEditorObserved)return;
-  frame.dataset.verseEditorObserved="1";
-  frame.addEventListener("load",()=>{
-   if(!frame.isConnected||!embed)return;
-   ready=true;
-   applyPreview();
-  },{once:true});
- };
- frameObserver=new MutationObserver(attachFrame);
- frameObserver.observe($("verse-preview"),{childList:true,subtree:true});
- try{
-  embed=new VerseEmbed({baseUrl:"https://iframe.verse.works",minHeight:620});
-  embed.initialize();
-  attachFrame();
- }catch(e){setStatus("Could not initialize Verse: "+e.message);return;}
- const started=Date.now();
- const poll=()=>{
-  attachFrame();
-  if(!ready&&Date.now()-started<20000)setTimeout(poll,250);
-  else if(!ready)setStatus("Verse iframe not detected. Check the embed and domain allowlist.");
- };
- poll();
+  if(frameObserver)frameObserver.disconnect();
+
+  $("verse-preview").innerHTML="";
+  setStatus("Loading Verse embed…");
+
+  const host=document.createElement("div");
+  host.setAttribute("verse-series-slug",SLUG);
+  host.setAttribute(
+    "verse-custom-styles-path",
+    location.origin+"/"+
+      (mode==="light"?"verse-media.css":"verse-plain.css")+
+      "?v="+cacheV
+  );
+  host.style.width="100%";
+  $("verse-preview").append(host);
+
+  function attachFrame(){
+    const frame=$("verse-preview").querySelector("iframe");
+    if(!frame||frame.dataset.verseEditorObserved)return;
+
+    frame.dataset.verseEditorObserved="1";
+
+    frame.addEventListener("load",()=>{
+      if(!frame.isConnected||!embed)return;
+
+      ready=true;
+      applyPreview();
+
+      let attempts=0;
+      const retry=setInterval(()=>{
+        if(!frame.isConnected||!embed||attempts++>=10){
+          clearInterval(retry);
+          return;
+        }
+        try{
+          embed.applyStyles(mode==="light"?cssLight:cssDark);
+        }catch(e){
+          clearInterval(retry);
+          setStatus("Verse style application failed: "+e.message);
+        }
+      },600);
+    },{once:true});
+
+    setTimeout(()=>{
+      if(!ready&&frame.isConnected&&embed){
+        try{
+          embed.applyStyles(mode==="light"?cssLight:cssDark);
+          ready=true;
+          setStatus("CSS submitted to Verse. Check the preview.");
+        }catch(e){
+          setStatus("Preview error: "+e.message);
+        }
+      }
+    },1800);
+  }
+
+  frameObserver=new MutationObserver(attachFrame);
+  frameObserver.observe($("verse-preview"),{
+    childList:true,subtree:true
+  });
+
+  try{
+    embed=new VerseEmbed({
+      baseUrl:"https://iframe.verse.works",
+      minHeight:620
+    });
+    embed.initialize();
+    attachFrame();
+  }catch(e){
+    setStatus("Could not initialize Verse: "+e.message);
+    return;
+  }
+
+  const start=Date.now();
+
+  function poll(){
+    attachFrame();
+    if(!ready&&Date.now()-start<20000){
+      setTimeout(poll,250);
+    }else if(!ready){
+      setStatus("Verse iframe not detected. Check embed loading and domain permissions.");
+    }
+  }
+  poll();
 }
 
 function getLogin(){
- let g=null;
- try{g=JSON.parse(localStorage.gh||"null");}catch(e){}
- if(!g){
-  const repo=(prompt("GitHub repository (owner/name)",REPO_DEFAULT)||"").trim().replace(/^https?:\/\/github\.com\//,"").replace(/\.git$/,"").replace(/\/$/,"");
-  const token=(prompt("GitHub token (Contents: read and write)")||"").trim();
-  if(!/^[^\/\s]+\/[^\/\s]+$/.test(repo)||!token)throw new Error("Repository or token was not supplied.");
-  g={repo,token};localStorage.gh=JSON.stringify(g);
- }
- return g;
+  let g=null;
+  try{g=JSON.parse(localStorage.gh||"null");}catch(e){}
+
+  if(!g){
+    const repo=(prompt(
+      "GitHub repository (owner/name)",REPO_DEFAULT
+    )||"").trim()
+      .replace(/^https?:\/\/github\.com\//,"")
+      .replace(/\.git$/,"")
+      .replace(/\/$/,"");
+
+    const token=(prompt(
+      "GitHub token (Contents: read and write)"
+    )||"").trim();
+
+    if(!/^[^\/\s]+\/[^\/\s]+$/.test(repo)||!token){
+      throw new Error("Repository or token was not supplied.");
+    }
+
+    g={repo,token};
+    localStorage.gh=JSON.stringify(g);
+  }
+  return g;
 }
 
-async function waitForLive(files){
- const t0=Date.now();
- while(Date.now()-t0<150000){
-  try{
-   const ok=await Promise.all(files.map(async f=>{
-    const r=await fetch("/"+f.path+"?cb="+Date.now(),{cache:"no-store"});
-    return r.ok&&(await r.text()).trim()===f.content.trim();
-   }));
-   if(ok.every(Boolean))return true;
-  }catch(e){}
-  setStatus("Committed ✓ Waiting for GitHub Pages… "+Math.round((Date.now()-t0)/1000)+"s");
-  await new Promise(r=>setTimeout(r,4000));
- }
- return false;
+async function checked(response){
+  if(!response.ok){
+    if([401,403,404].includes(response.status)){
+      localStorage.removeItem("gh");
+    }
+    throw new Error(
+      "GitHub "+response.status+": "+
+      (await response.text()).slice(0,250)
+    );
+  }
+  return response.json();
 }
 
 async function commitCSS(){
- const button=$("commit");
- button.disabled=true;
- button.textContent="Saving…";
- setStatus("Preparing GitHub commit…");
- try{
-  readControls();
-  const g=getLogin();
-  const files=[
-   {path:"verse-media.css",content:cssLight},
-   {path:"verse-plain.css",content:cssDark}
-  ];
-  const api=p=>`https://api.github.com/repos/${g.repo}${p}`;
-  const headers={Authorization:"Bearer "+g.token,Accept:"application/vnd.github+json","Content-Type":"application/json"};
-  const checked=async r=>{
-   if(!r.ok){
-    if([401,403,404].includes(r.status)){
-     localStorage.removeItem("gh");
-     throw new Error("GitHub "+r.status+" — login cleared. Check repository and token permissions.");
+  const button=$("commit");
+  button.disabled=true;
+  button.textContent="Saving…";
+
+  try{
+    const g=getLogin();
+
+    const files=[
+      {path:"verse-media.css",content:cssLight},
+      {path:"verse-plain.css",content:cssDark}
+    ];
+
+    const api=p=>"https://api.github.com/repos/"+g.repo+p;
+    const headers={
+      Authorization:"Bearer "+g.token,
+      Accept:"application/vnd.github+json",
+      "Content-Type":"application/json"
+    };
+
+    const req=async(path,body,method="POST")=>{
+      return checked(await fetch(api(path),{
+        method,headers,body:JSON.stringify(body)
+      }));
+    };
+
+    setStatus("Preparing CSS files…");
+
+    const blobs=[];
+
+    for(const f of files){
+      const content=btoa(unescape(encodeURIComponent(f.content)));
+      const blob=await req("/git/blobs",{
+        content,encoding:"base64"
+      });
+      blobs.push({
+        path:f.path,mode:"100644",type:"blob",sha:blob.sha
+      });
     }
-    throw new Error("GitHub "+r.status+": "+(await r.text()).slice(0,180));
-   }
-   return r.json();
-  };
-  const req=(p,body,method="POST")=>fetch(api(p),{method,headers,body:JSON.stringify(body)}).then(checked);
-  const blobs=[];
-  for(const f of files){
-   const b64=btoa(unescape(encodeURIComponent(f.content)));
-   const blob=await req("/git/blobs",{content:b64,encoding:"base64"});
-   blobs.push({path:f.path,mode:"100644",type:"blob",sha:blob.sha});
+
+    let committed=false;
+
+    for(let attempt=0;attempt<2&&!committed;attempt++){
+      try{
+        const repo=await checked(await fetch(api(""),{headers}));
+        const branch=repo.default_branch;
+
+        const ref=await checked(await fetch(
+          api("/git/ref/heads/"+branch),{headers}
+        ));
+
+        const base=await checked(await fetch(
+          api("/git/commits/"+ref.object.sha),{headers}
+        ));
+
+        const tree=await req("/git/trees",{
+          base_tree:base.tree.sha,
+          tree:blobs
+        });
+
+        const commit=await req("/git/commits",{
+          message:"Update Verse Studio styles",
+          tree:tree.sha,
+          parents:[ref.object.sha]
+        });
+
+        await req("/git/refs/heads/"+branch,{
+          sha:commit.sha,force:false
+        },"PATCH");
+
+        committed=true;
+      }catch(e){
+        if(attempt===1)throw e;
+      }
+    }
+
+    setStatus("Committed ✓ Waiting for GitHub Pages…");
+
+    const start=Date.now();
+    let live=false;
+
+    while(Date.now()-start<150000){
+      const checks=await Promise.all(files.map(async f=>{
+        try{
+          const response=await fetch(
+            "/"+f.path+"?cb="+Date.now(),
+            {cache:"no-store"}
+          );
+          return response.ok&&
+            (await response.text()).trim()===f.content.trim();
+        }catch(e){
+          return false;
+        }
+      }));
+
+      if(checks.every(Boolean)){
+        live=true;
+        break;
+      }
+
+      setStatus(
+        "Committed ✓ Waiting for publication… "+
+        Math.round((Date.now()-start)/1000)+"s"
+      );
+
+      await new Promise(resolve=>setTimeout(resolve,4000));
+    }
+
+    cacheV=Date.now();
+    mountPreview();
+
+    setStatus(live
+      ?"Published ✓ Preview reloaded."
+      :"Committed ✓ GitHub Pages has not published the new files yet. Reload later."
+    );
+
+  }catch(e){
+    setStatus("Commit failed: "+e.message);
+  }finally{
+    button.disabled=false;
+    button.textContent="Save & preview";
   }
-  let committed=false;
-  for(let attempt=0;attempt<2&&!committed;attempt++){
-   try{
-    const repo=await fetch(api(""),{headers}).then(checked);
-    const branch=repo.default_branch;
-    const ref=await fetch(api("/git/ref/heads/"+branch),{headers}).then(checked);
-    const base=await fetch(api("/git/commits/"+ref.object.sha),{headers}).then(checked);
-    const tree=await req("/git/trees",{base_tree:base.tree.sha,tree:blobs});
-    const commit=await req("/git/commits",{message:"Update Verse embed styles",tree:tree.sha,parents:[ref.object.sha]});
-    await req("/git/refs/heads/"+branch,{sha:commit.sha,force:false},"PATCH");
-    committed=true;
-   }catch(e){if(attempt===1)throw e;}
-  }
-  setStatus("Committed ✓ Waiting for GitHub Pages…");
-  const live=await waitForLive(files);
-  cacheV=Date.now();
-  mountPreview();
-  setStatus(live?"Published ✓ CSS files are live. Reload the actual series page to verify.":"Committed ✓ but publication has not been confirmed yet. Check again shortly.");
- }catch(e){setStatus("Commit failed: "+e.message);}
- finally{button.disabled=false;button.textContent="Commit & view live";}
 }
 
-bindControls();
-renderMapperItems();
+function bind(){
+  $("darkMode").onclick=()=>{
+    mode="dark";readControls();mountPreview();
+  };
+
+  $("lightMode").onclick=()=>{
+    mode="light";readControls();mountPreview();
+  };
+
+  $("reload").onclick=mountPreview;
+  $("commit").onclick=commitCSS;
+  $("importMapper").onclick=importMapperFile;
+
+  $("mapperFile").addEventListener("change",()=>{
+    if($("mapperFile").files?.[0])importMapperFile();
+  });
+
+  $("clearItems").onclick=()=>{
+    importedItems=[];
+    renderImportedItems();
+    readControls();
+    $("importStatus").textContent="All imported items cleared.";
+  };
+}
+
+bind();
+renderImportedItems();
 readControls();
 mountPreview();
+
 })();
 </script>
 </body>
