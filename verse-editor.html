@@ -33,7 +33,6 @@ summary{cursor:pointer;color:#ccc;font-size:12px}
 #css-preview{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 ui-monospace,SFMono-Regular,monospace;color:#c9c9c9;margin:10px 0 0;max-height:240px;overflow:auto}
 .mode{display:flex;gap:4px;padding:3px;background:#222;border:1px solid #444;border-radius:10px}.mode button{border:0;background:transparent;min-height:34px;padding:6px 10px}.mode button.active{background:#3a352c;color:#f3dfb7}
 .warning{border-left:2px solid #a98b55;padding:8px 10px;color:#c9b995;font-size:12px;background:#211e18;margin-top:10px}
-  .import-box{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;background:#151515}.import-box input[type=file]{max-width:100%;font-size:12px}.import-list{display:grid;gap:6px;margin-top:10px}.import-item{border:1px solid #383838;border-radius:8px;padding:9px}.import-item code{display:block;color:#b9cce3;font-size:11px;overflow-wrap:anywhere;margin:4px 0}.import-item textarea{width:100%;min-height:58px;background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:7px;font:12px/1.4 ui-monospace,monospace}
 @media(max-width:800px){main{grid-template-columns:1fr}aside{max-height:none;border-right:0;border-bottom:1px solid var(--line)}.preview-area{min-height:70vh;padding:10px}.preview-shell,#verse-preview{min-height:620px}header{padding:10px}}
 </style>
 </head>
@@ -44,18 +43,35 @@ summary{cursor:pointer;color:#ccc;font-size:12px}
     <button id="darkMode" class="active" type="button">Dark</button>
     <button id="lightMode" type="button">Light</button>
   </div>
+  <button id="reset" type="button">Reset</button>
   <button id="commit" class="primary" type="button">Save &amp; preview</button>
 </header>
 <main>
 <aside>
-  <h2>Mapper items</h2>
-  <div class="import-box">
-    <div class="note">Choose the JSON exported by Verse Mapper. Every mapped element appears below as an editable CSS target.</div>
-    <div class="toolbar" style="margin-top:9px"><input id="mapperFile" type="file" accept=".json,application/json"><button id="importMapper" type="button">Import JSON</button></div>
-    <div class="note" id="importStatus" aria-live="polite">No Mapper file imported.</div>
+  <h2>Left column</h2>
+  <div class="control switch"><label for="hideSeries">Hide “Series”</label><input id="hideSeries" type="checkbox" checked></div>
+  <div class="control switch"><label for="hideArtist">Hide artist name</label><input id="hideArtist" type="checkbox" checked></div>
+  <div class="control">
+    <div class="control-top"><label for="starSize">Favourite star size</label><span class="value" id="starSizeVal">70%</span></div>
+    <input id="starSize" type="range" min="20" max="100" value="70">
   </div>
-  <div class="toolbar" style="justify-content:space-between;margin:12px 0"><strong>Editable targets</strong><button id="clearItems" type="button">Clear all</button></div>
-  <div class="import-list" id="importedItems"><div class="note">No items yet. Import a Mapper JSON file to create editable targets.</div></div>
+  <div class="control switch"><label for="fullDescription">Show full description</label><input id="fullDescription" type="checkbox" checked></div>
+  <div class="control switch"><label for="hideReadMore">Hide “Read more / less”</label><input id="hideReadMore" type="checkbox" checked></div>
+
+  <h2>Right column</h2>
+  <div class="control switch"><label for="hideArtworks">Hide “Artworks” heading</label><input id="hideArtworks" type="checkbox" checked></div>
+  <div class="control switch"><label for="hideSort">Hide sort menu</label><input id="hideSort" type="checkbox" checked></div>
+
+  <h2>Artwork cards</h2>
+  <div class="control switch"><label for="hideTitle">Hide artwork title</label><input id="hideTitle" type="checkbox" checked></div>
+  <div class="control switch"><label for="hideUnique">Hide “Unique” label</label><input id="hideUnique" type="checkbox" checked></div>
+  <div class="control switch"><label for="hidePrice">Hide price</label><input id="hidePrice" type="checkbox" checked></div>
+  <div class="control">
+    <div class="control-top"><label for="mat">Passe-partout spacing</label><span class="value" id="matVal">25%</span></div>
+    <input id="mat" type="range" min="0" max="100" value="25">
+    <div class="note">100% = original spacing. 25% = reduce the spacing by 75%.</div>
+  </div>
+  <div class="warning">Selectors were matched to the real Verse series page (CollDescSection, Truncate, GenericItemThumbnail…). If Verse redeploys and class names change, re-check the live preview.</div>
 </aside>
 
 <section class="preview-area">
@@ -82,81 +98,70 @@ summary{cursor:pointer;color:#ccc;font-size:12px}
   }
   const REPO_DEFAULT = "demmagucian/demmagucian.github.io";
   const SLUG = "study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian";
+  const DEFAULTS = {hideSeries:true,hideArtist:true,starSize:70,fullDescription:true,hideReadMore:true,hideArtworks:true,hideSort:true,hideTitle:true,hideUnique:true,hidePrice:true,mat:25};
   const $ = id => document.getElementById(id);
-  let mode = "dark", embed = null, ready = false, cssLight = "", cssDark = "", frameObserver = null, importedItems = [];
+  let settings = {...DEFAULTS}, mode = "dark", embed = null, ready = false, cssLight = "", cssDark = "", previewConfirmed = false, frameObserver = null;
   const setStatus = s => $("status").textContent = s;
+  const selectors = {
+    series: '[class*="CollDescSection_topicContainer"]',
+    artist: '[class*="CollDescSection_titleContent"] > p',
+    star: '[class*="WatchlistButton_starButton"]',
+    description: '[class*="Truncate_content"]',
+    readMore: '[class*="Truncate_readmoreBtn"]',
+    artworks: '[class*="CollMultiPMSection_topPanel"] > h3',
+    sort: '[class*="CollMultiPMSection_dropdown"]',
+    title: '[class*="GenericItemThumbnail_details__"]',
+    unique: '[class*="ArtworkEditionsStats_editionDetail"]',
+    price: '[class*="ExploreArtworkThumbnail_marketingStats"]',
+    media: '[class*="StyledExploreThumbnail_coverWrapper"]'
+  };
 
   function makeCSS(light) {
-    const rules = [];
-    importedItems.forEach(item => {
-      const selector = (item.selector || "").trim();
-      const declarations = (item.css || "").trim();
-      if(item.enabled !== false && selector && declarations) rules.push(`${selector}{${declarations}}`);
-    });
+    const s = settings, rules = [];
+    const hide = (on, sel) => { if(on) rules.push(`${sel}{display:none!important;}`); };
+    hide(s.hideSeries, selectors.series);
+    hide(s.hideArtist, selectors.artist);
+    if(s.starSize !== 100) rules.push(`${selectors.star}{transform:scale(${s.starSize/100})!important;transform-origin:center!important;}`);
+    if(s.fullDescription) rules.push(`${selectors.description}{max-height:none!important;height:auto!important;overflow:visible!important;-webkit-line-clamp:unset!important;display:block!important;--lines-count:999!important;}`);
+    hide(s.hideReadMore, selectors.readMore);
+    hide(s.hideArtworks, selectors.artworks);
+    hide(s.hideSort, selectors.sort);
+    hide(s.hideTitle, selectors.title);
+    hide(s.hideUnique, selectors.unique);
+    hide(s.hidePrice, selectors.price);
+    const gap = Math.max(0, Math.min(100, s.mat))/100;
+    rules.push(`${selectors.media}{padding:calc(15% * ${gap})!important;}`);
     rules.push(`img,video,canvas,image,iframe{filter:${light?'hue-rotate(180deg) invert(1)':'none'}!important;}`);
     rules.push(`:is(img,video,canvas,image,iframe) :is(img,video,canvas,image,iframe){filter:none!important;}`);
-    return `/* Generated by Verse Editor — ${light?'light':'dark'} mode */\n${rules.join("\n")}\n`;
+    return `/* Generated by verse-editor.html — ${light?'light':'dark'} mode */\n/* Price and artwork-cover prefixes are documented by Verse; other selectors are candidates requiring DOM verification. */\n${rules.join("\n")}\n`;
   }
   function readControls() {
+    for(const k of Object.keys(DEFAULTS)) {
+      const el=$(k); settings[k] = el.type === "checkbox" ? el.checked : Number(el.value);
+    }
+    $("starSizeVal").textContent=settings.starSize+"%";
+    $("matVal").textContent=settings.mat+"%";
     cssLight=makeCSS(true); cssDark=makeCSS(false);
     $("css-preview").textContent=mode==="light"?cssLight:cssDark;
     applyPreview();
   }
   function applyPreview() {
-    if(embed && ready) {
-      try { embed.applyStyles(mode==="light"?cssLight:cssDark); setStatus("CSS sent to Verse preview · "+mode+" mode. Check the preview to confirm the selector matches."); }
-      catch(e){ready=false;setStatus("Could not apply preview styles: "+(e.message||e));}
-    }
+    if(!embed || !ready) return;
+    try { embed.applyStyles(mode==="light"?cssLight:cssDark); setStatus("CSS submitted to Verse preview · "+mode+" mode. Check the page visually; this call alone cannot confirm selector matches."); }
+    catch(e){ready=false;setStatus("Could not apply preview styles: "+(e.message||e));}
     $("previewShell").className="preview-shell "+mode;
     $("darkMode").classList.toggle("active",mode==="dark");
     $("lightMode").classList.toggle("active",mode==="light");
   }
   function bindControls() {
-    $("darkMode").onclick=()=>{mode="dark";readControls();mountPreview();};
-    $("lightMode").onclick=()=>{mode="light";readControls();mountPreview();};
+    for(const k of Object.keys(DEFAULTS)) $(k).addEventListener("input",readControls);
+    $("darkMode").onclick=()=>{mode="dark";applyPreview();mountPreview();};
+    $("lightMode").onclick=()=>{mode="light";applyPreview();mountPreview();};
+    $("reset").onclick=()=>{settings={...DEFAULTS};for(const k of Object.keys(DEFAULTS)){const el=$(k);if(el.type==="checkbox")el.checked=settings[k];else el.value=settings[k];}readControls();};
     $("reload").onclick=mountPreview;
+    
     $("commit").onclick=commitCSS;
-    $("importMapper").onclick=importMapperFile;
-    $("mapperFile").addEventListener("change",()=>{ if($("mapperFile").files?.[0]) importMapperFile(); });
-    $("clearItems").onclick=()=>{importedItems=[];renderImportedItems();readControls();$("importStatus").textContent="All imported items cleared.";};
   }
-  function renderImportedItems(){
-    const root=$("importedItems"); root.innerHTML="";
-    if(!importedItems.length){const empty=document.createElement("div");empty.className="note";empty.textContent="No items yet. Import a Mapper JSON file to create editable targets.";root.append(empty);return;}
-    importedItems.forEach((item,index)=>{
-      const card=document.createElement("div");card.className="import-item";
-      const top=document.createElement("div");top.className="switch";
-      const label=document.createElement("input");label.type="text";label.value=item.label||`Mapped item ${index+1}`;label.setAttribute("aria-label","Item name");label.style.cssText="width:75%;min-width:0;background:#222;border:1px solid #444;border-radius:6px;padding:8px";
-      label.addEventListener("input",()=>{item.label=label.value;});
-      const enabled=document.createElement("input");enabled.type="checkbox";enabled.checked=item.enabled!==false;enabled.title="Enable this CSS rule";
-      enabled.addEventListener("change",()=>{item.enabled=enabled.checked;readControls();});
-      top.append(label,enabled);card.append(top);
-      const selectorLabel=document.createElement("div");selectorLabel.className="note";selectorLabel.textContent="CSS selector";selectorLabel.style.marginTop="8px";card.append(selectorLabel);
-      const selector=document.createElement("input");selector.type="text";selector.value=item.selector||"";selector.setAttribute("aria-label","CSS selector");selector.style.cssText="width:100%;background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:8px;font:12px ui-monospace,monospace";
-      selector.addEventListener("input",()=>{item.selector=selector.value;readControls();});card.append(selector);
-      const cssLabel=document.createElement("div");cssLabel.className="note";cssLabel.textContent="CSS declarations (without selector or braces)";cssLabel.style.marginTop="8px";card.append(cssLabel);
-      const editor=document.createElement("textarea");editor.placeholder="e.g. display:none!important; or opacity:0.5;";editor.value=item.css||"";
-      editor.addEventListener("input",()=>{item.css=editor.value;readControls();});card.append(editor);
-      const remove=document.createElement("button");remove.type="button";remove.textContent="Remove item";remove.style.marginTop="8px";remove.onclick=()=>{importedItems.splice(index,1);renderImportedItems();readControls();};card.append(remove);root.append(card);
-    });
-  }
-  async function importMapperFile(){
-    const file=$("mapperFile").files&&$("mapperFile").files[0];
-    if(!file){$("importStatus").textContent="Choose a Mapper JSON export first.";return;}
-    try{
-      const data=JSON.parse(await file.text());
-      if(data.format!=="verse-mapper-export"||data.version!==1||!Array.isArray(data.items))throw new Error("Unsupported Mapper JSON format. Export again from Verse Mapper.");
-      const incoming=data.items.filter(x=>x&&typeof x.selector==="string"&&x.selector.trim()).map(x=>({label:String(x.label||x.className||x.selector),className:String(x.className||""),selector:x.selector.trim(),css:"",enabled:true}));
-      if(!incoming.length)throw new Error("The JSON contains no items with a CSS selector.");
-      const bySelector=new Map(importedItems.map(x=>[x.selector,x]));
-      incoming.forEach(x=>{if(!bySelector.has(x.selector))bySelector.set(x.selector,x);});
-      importedItems=[...bySelector.values()];
-      renderImportedItems();readControls();
-      $("importStatus").textContent=`Imported ${incoming.length} Mapper item(s). ${importedItems.length} editable target(s) now shown below.`;
-      $("importedItems").scrollIntoView({behavior:"smooth",block:"start"});
-    }catch(e){$("importStatus").textContent="Import failed: "+e.message;}
-  }
-
   let cacheV=Date.now();
   function mountPreview() {
     ready=false;
@@ -299,7 +304,7 @@ summary{cursor:pointer;color:#ccc;font-size:12px}
     }catch(e){setStatus("Commit failed: "+e.message);}
     finally{button.disabled=false;button.textContent="Save & preview";}
   }
-  bindControls();renderImportedItems();readControls();mountPreview();
+  bindControls();readControls();mountPreview();
 })();
 </script>
 </body>
