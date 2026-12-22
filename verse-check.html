@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verse check</title>
+<style>
+  :root{color-scheme:light dark}
+  body{margin:0;padding:16px;font:13px/1.5 monospace}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere}
+  button{font:inherit;padding:8px 16px}
+</style>
+</head>
+<body>
+<button id="copy">Copy results</button>
+<pre id="out">Checking…
+</pre>
+<script>
+const SLUG = 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian';
+const out = document.querySelector('#out');
+const log = s => out.textContent += '\n' + s + '\n';
+document.querySelector('#copy').onclick = () => navigator.clipboard.writeText(out.textContent);
+
+async function test(name, query, variables) {
+  await new Promise(r => setTimeout(r, 500));
+  try {
+    const res = await fetch('https://api.verse.works/query', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query, variables})
+    });
+    const json = await res.json();
+    if (json.errors) {
+      log(`${name}: FAIL (HTTP ${res.status})\n${JSON.stringify(json.errors).slice(0, 400)}`);
+      return null;
+    }
+    log(`${name}: OK\n${JSON.stringify(json.data).slice(0, 500)}`);
+    return json.data;
+  } catch (e) {
+    log(`${name}: FAIL ${e.message}`);
+    return null;
+  }
+}
+
+const artworks = fields => `query($id: ID!) {
+  artworksPage(request: {filter: {collectionIds: [$id]}, first: 20}) { nodes { ${fields} } } }`;
+const editions = (fields, n) => `query($ids: [ID!]) {
+  assetsPage(filter: {artworkIds: $ids, assetType: EDITION}, first: ${n}) {
+    totalCount nodes { asset { ... on Edition { ${fields} } } } } }`;
+
+(async () => {
+  const c = await test('1 collection', `query($slug: String!) {
+    collectionsPage(request: {filter: {slugs: [$slug]}, first: 1}) {
+      nodes { id previewAsset { __typename ... on IStaticAsset { baseUrlTemplate } } } } }`, {slug: SLUG});
+  const id = c?.collectionsPage.nodes[0]?.id;
+  if (!id) return;
+
+  const a = await test('2 artworks', artworks('id title'), {id});
+  await test('3 artwork covers', artworks('cover { __typename ... on IStaticAsset { baseUrlTemplate } }'), {id});
+  const ids = a?.artworksPage.nodes.map(w => w.id);
+  if (!ids?.length) return log('No artwork ids, stopping.');
+
+  await test('4 editions, numbers', editions('editionNumber status', 5), {ids});
+  await test('5 edition images', editions('staticAsset { __typename ... on IStaticAsset { baseUrlTemplate } }', 5), {ids});
+  await test('6 edition previews', editions('staticAsset { ... on IFrameAsset { previewImageUrlTemplate } }', 5), {ids});
+  await test('7 page of 100', editions('editionNumber', 100), {ids});
+  log('Done.');
+})();
+</script>
+</body>
+</html>
