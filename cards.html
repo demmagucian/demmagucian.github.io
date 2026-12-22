@@ -5,150 +5,305 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Demma Guciàn — Archive</title>
 <style>
-  :root{color-scheme:light dark;--bg:#e9e7e2;--fg:#333}
-  @media (prefers-color-scheme:dark){:root{--bg:#080808;--fg:#bbb}}
-  html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--fg)}
+  html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+  body{color:var(--fg);font:14px/1.4 Georgia,serif;background:radial-gradient(120% 80% at 50% 30%,var(--a),var(--b)) fixed}
   #stage{position:fixed;inset:0;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-  .sheet{position:absolute;left:0;top:0;box-sizing:border-box;background:#f1eee7;border:1px solid #c9c4b8;will-change:transform}
-  .sheet img{position:absolute;inset:3%;width:94%;height:94%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
-  #msg{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));text-align:center;font:14px Georgia,serif;pointer-events:none}
+  .sheet{position:absolute;left:0;top:0;background:#f4f1ea;outline:1px solid rgba(0,0,0,.18);will-change:transform}
+  .sheet img{position:absolute;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+  #link,#msg{position:fixed;left:50%;transform:translateX(-50%);z-index:20001;white-space:nowrap}
+  #link{color:inherit;bottom:calc(24px + env(safe-area-inset-bottom));font-size:16px;opacity:0;pointer-events:none;transition:opacity .4s}
+  #link.on{opacity:1;pointer-events:auto}
+  #msg{top:calc(10px + env(safe-area-inset-top));pointer-events:none}
+  #gear,#panel{position:fixed;z-index:20002;background:#151515;color:#eee;border:1px solid #555}
+  #gear{left:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:42px;height:42px;border-radius:50%;font-size:20px}
+  #panel{right:8px;top:8px;bottom:8px;width:min(300px,80vw);overflow:auto;padding:14px;border-radius:12px}
+  #panel label{display:block;margin-bottom:12px}
+  #panel small{display:block;color:#999}
+  #panel input:not([type=color]),#panel select,#panel textarea{box-sizing:border-box;width:100%;font:inherit}
+  #panel button{font:inherit;padding:8px 14px}
+  [hidden]{display:none}
 </style>
 </head>
 <body>
 <div id="stage"></div>
+<a id="link" target="_blank" rel="noopener">open on verse</a>
 <div id="msg">loading…</div>
+<button id="gear" hidden>⚙</button>
+<div id="panel" hidden></div>
 <script>
-const CONFIG = {
-  slug: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
-  strip: .042,     // visible strip per sheet, as a share of the screen
-  opening: 2.2,    // how much sheets part under finger or cursor
-  lift: .045,      // how far they rise
-  irregular: 1,    // 0 = tidy, 2 = very loose
-  turn: 14         // degrees each sheet is turned from the front
-};
-const $ = s => document.querySelector(s);
-const stage = $('#stage'), msg = $('#msg');
-const rand = (i, k) => { const x = Math.sin(i*127.1 + k*311.7) * 43758.5453; return (x - Math.floor(x))*2 - 1; };
-let sheets = [], pos = 0, vel = 0, W, H, wide, step, down = null;
-let px = 0, tx = 0, power = 0, wanted = 0;
+const C = {artist: 'demmagucian',
+  series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
+  order: 'order', size: .7, border: 3, strip: .042, irregular: 1, turn: 14, opening: 2.2, lift: .045, shadow: .38,
+  friction: .93, holdDelay: 400, holdTime: 1200, speed: .1, revealSize: .8,
+  lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505'};
 
-function layout() {
-  W = innerWidth; H = innerHeight; wide = W > H;
-  step = (wide ? W : H) * CONFIG.strip;
-  sheets.forEach(s => {
-    s.h = wide ? H*.7 : Math.min(W*.76/s.ar, H*.5);
-    s.w = s.h * s.ar;
-    s.el.style.width = s.w + 'px';
-    s.el.style.height = s.h + 'px';
-  });
+// key, name, description, min, max, step
+const KNOBS = [
+  ['size','Sheet size','Height or width of each sheet on screen',.35,.9,.01],
+  ['border','White border','Paper margin around the image (%)',0,12,.5],
+  ['strip','Strip','How much of each sheet shows in the stack',.012,.12,.002],
+  ['irregular','Irregular','0 is a tidy stack, higher is looser',0,3,.1],
+  ['turn','Turn','Angle from the front view, in degrees',-35,35,1],
+  ['opening','Opening','How far sheets part under finger or cursor',0,4,.1],
+  ['lift','Lift','How high touched sheets rise',0,.15,.005],
+  ['shadow','Shadow','Darkness between sheets',0,.8,.02],
+  ['friction','Glide','How long scrolling keeps moving',.8,.98,.005],
+  ['holdDelay','Hold delay','Milliseconds before a held sheet starts to come out',200,1500,50],
+  ['holdTime','Hold duration','Milliseconds from starting to fully out',300,4000,100],
+  ['speed','Reveal speed','How quickly a sheet travels out and back',.03,.3,.01],
+  ['revealSize','Reveal size','Screen share of the revealed sheet',.5,.95,.01]];
+const COLORS = [['lightA','Light mode, centre'],['lightB','Light mode, edges'],['darkA','Dark mode, centre'],['darkB','Dark mode, edges']];
+
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), msg = $('#msg'), link = $('#link');
+const params = new URLSearchParams(location.search);
+const media = matchMedia('(prefers-color-scheme: dark)');
+let forced = params.get('theme');
+function paint() {
+  const dark = forced ? forced === 'dark' : media.matches, k = dark ? 'dark' : 'light';
+  document.body.style.setProperty('--a', C[k+'A']);
+  document.body.style.setProperty('--b', C[k+'B']);
+  document.body.style.setProperty('--fg', dark ? '#ddd' : '#222');
 }
-addEventListener('resize', layout);
+media.addEventListener('change', paint);
+// index.html can switch the lights: frame.contentWindow.postMessage({theme:'dark'}, location.origin)
+addEventListener('message', e => { if (e.origin === location.origin && e.data?.theme) { forced = e.data.theme; paint(); } });
+
+const rand = (i, k) => { const x = Math.sin(i*127.1 + k*311.7) * 43758.5453; return (x - Math.floor(x))*2 - 1; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let works = [], sheets = [], pos = 6, vel = 0, W, H, wide, down = null, open = null, px = 0, tx = 0, power = 0, wanted = 0;
 
 async function gql(query, variables) {
   const res = await fetch('https://api.verse.works/query', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query, variables})});
   const json = await res.json();
   if (json.errors) throw new Error(json.errors[0].message);
+  await wait(250);
   return json.data;
 }
 
-async function load() {
-  const c = (await gql(`query($slug: String!) { collectionsPage(request: {filter: {slugs: [$slug]}, first: 1}) { nodes { id } } }`,
-    {slug: CONFIG.slug})).collectionsPage.nodes[0];
-  const works = []; let after = null;
-  do {
-    const page = (await gql(`query($id: ID!, $after: Cursor) {
-      artworksPage(request: {filter: {collectionIds: [$id]}, first: 20, after: $after}) {
+// Every collection where the artist has editions
+async function discover() {
+  const p = (await gql(`query($s: [String!]) { personsPage(request: {filter: {slugs: $s}, first: 1}) { nodes { id } } }`,
+    {s: [C.artist]})).personsPage.nodes[0];
+  const ids = new Set(); let after = null;
+  if (p) do {
+    const page = (await gql(`query($a: [ID!], $after: Cursor) {
+      assetsPage(filter: {artistIds: $a, assetType: EDITION}, first: 100, after: $after) {
         pageInfo { endCursor hasNextPage }
-        nodes { id title cover { ... on ImageAsset { baseUrlTemplate aspectRatio } } } } }`, {id: c.id, after})).artworksPage;
-    works.push(...page.nodes);
+        nodes { asset { ... on Edition { artwork { collection { id } } } } } } }`, {a: [p.id], after})).assetsPage;
+    page.nodes.forEach(n => { const c = n.asset.artwork?.collection; if (c) ids.add(c.id); });
     after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-    if (after) await new Promise(r => setTimeout(r, 300));
   } while (after);
+  return ids;
+}
 
+async function load() {
+  let ids = new Set(), note = '';
+  try { ids = await discover(); } catch (e) { note = 'Automatic series search failed: ' + e.message; }
+  const slugs = C.series.split(/\s+/).filter(Boolean).map(s => s.replace(/.*\/series\//, ''));
+  if (slugs.length) (await gql(`query($s: [String!]) { collectionsPage(request: {filter: {slugs: $s}, first: 50}) { nodes { id } } }`,
+    {s: slugs})).collectionsPage.nodes.forEach(c => ids.add(c.id));
   const num = w => Number((w.title || '').match(/#(\d+)/)?.[1] ?? 1e6);
-  works.sort((a, b) => num(a) - num(b));
-  let failed = 0;
-  sheets = works.filter(w => w.cover?.baseUrlTemplate).map((w, i) => {
+  const all = [];
+  for (const id of ids) {
+    const list = []; let after = null;
+    do {
+      const page = (await gql(`query($id: ID!, $after: Cursor) {
+        artworksPage(request: {filter: {collectionIds: [$id]}, first: 20, after: $after}) {
+          pageInfo { endCursor hasNextPage }
+          nodes { id title cover { ... on ImageAsset { baseUrlTemplate aspectRatio } } } } }`, {id, after})).artworksPage;
+      list.push(...page.nodes);
+      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+      msg.textContent = `loading… ${all.length + list.length}`;
+    } while (after);
+    all.push(...list.sort((a, b) => num(a) - num(b)));
+  }
+  works = all.filter(w => w.cover?.baseUrlTemplate);
+  msg.textContent = params.has('admin') ? note || `${works.length} works, ${ids.size} series` : '';
+  build();
+}
+
+const src = (w, size) => w.cover.baseUrlTemplate.replace('{{SIZE}}', size).replace('{{FORMAT}}', 'webp');
+
+function build() {
+  const list = [...works];
+  if (C.order === 'shuffle') for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]];
+  }
+  close(); stage.textContent = '';
+  sheets = list.map((w, i) => {
     const el = document.createElement('div'), img = new Image();
-    el.className = 'sheet';
-    el.style.zIndex = i;
-    el.dataset.id = w.id;
-    img.alt = '';
-    img.onerror = () => msg.textContent = ++failed + ' images could not load';
-    el.append(img);
-    stage.append(el);
-    const src = w.cover.baseUrlTemplate.replace('{{SIZE}}','w640').replace('{{FORMAT}}','webp');
-    return {el, img, src, i, ar: w.cover.aspectRatio || .8, rise: 0, v: 0};
+    el.className = 'sheet'; img.alt = '';
+    el.append(img); stage.append(el);
+    const s = {el, img, w0: w, i, ar: w.cover.aspectRatio || .8, rise: 0, v: 0, out: 0};
+    el.sheet = s;
+    return s;
   });
-  pos = 6;
-  msg.textContent = '';
   layout();
 }
 
-function frame() {
-  if (!down) { pos += vel; vel *= .93; }
-  pos = Math.max(0, Math.min(sheets.length - 1, pos));
+function layout() {
+  W = innerWidth; H = innerHeight; wide = W > H;
+  sheets.forEach(s => {
+    s.h = wide ? H*C.size : Math.min(W*C.size*1.1/s.ar, H*C.size*.75);
+    s.w = s.h * s.ar;
+    const m = s.w * C.border / 100;
+    Object.assign(s.el.style, {width: s.w + 'px', height: s.h + 'px'});
+    Object.assign(s.img.style, {left: m + 'px', top: m + 'px', width: s.w - 2*m + 'px', height: s.h - 2*m + 'px'});
+  });
+}
+addEventListener('resize', layout);
+
+function reveal(s) {
+  open = s; vel = 0;
+  s.img.src = src(s.w0, 'w1400');
+  link.href = 'https://verse.works/artworks/' + s.w0.id;
+  link.classList.add('on');
+}
+function close() { open = null; link.classList.remove('on'); }
+link.onclick = e => { e.preventDefault(); window.open(link.href, 'verse', 'popup,width=900,height=800'); };
+
+function frame(now) {
+  if (!down && !open) { pos += vel; vel *= C.friction; }
+  pos = clamp(pos, 0, Math.max(0, sheets.length - 1));
   px += (tx - px) * .14;
   power += (wanted - power) * .08;
-  const len = wide ? W : H, soft = len * .09;
+  const len = wide ? W : H, other = wide ? H : W, soft = len * .09, step = len * C.strip;
+
+  let held = 0;
+  if (down && down.sheet && !down.moved && !open) {
+    held = clamp((now - down.t - C.holdDelay) / C.holdTime, 0, 1);
+    if (held === 1) { down.done = true; reveal(down.sheet); }
+  }
 
   for (const s of sheets) {
     const i = s.i;
-    const base = len*.5 + (i - pos)*step + rand(i,1)*step*.35*CONFIG.irregular;
+    const base = len*.5 + (i - pos)*step + rand(i,1)*step*.35*C.irregular;
     const d = (base - px) / soft;
-    const along = base + Math.tanh(d) * soft * CONFIG.opening * .6 * power;
-    const show = along > -len*.6 && along < len*1.6;
+    const along = base + Math.tanh(d) * soft * C.opening * .6 * power;
+    const goal = open === s ? 1 : down?.sheet === s ? held : 0;
+    s.out += (goal - s.out) * C.speed;
+    const show = s.out > .01 || (along > -len*.6 && along < len*1.6);
     s.el.style.display = show ? '' : 'none';
     if (!show) continue;
-    if (!s.img.src) s.img.src = s.src;
+    if (!s.img.src) s.img.src = src(s.w0, 'w640');
 
-    // spring, so paper settles with a little weight
     s.v = (s.v + (Math.exp(-d*d)*power - s.rise) * .09) * .78;
     s.rise += s.v;
-
-    const cross = (wide ? H : W)*.5 + rand(i,2)*(wide ? H : W)*.035*CONFIG.irregular
-      - s.rise*(wide ? H : W)*CONFIG.lift;
-    const x = (wide ? along : cross) - s.w/2;
-    const y = (wide ? cross : along) - s.h/2;
-    const turn = CONFIG.turn + rand(i,3)*5*CONFIG.irregular - s.rise*8;
-    const tilt = rand(i,4)*2.2*CONFIG.irregular + s.v*25;
-    s.el.style.transform = `translate(${x}px,${y}px) perspective(1400px) ${wide ? 'rotateY' : 'rotateX'}(${wide ? turn : -turn}deg) rotate(${tilt}deg)`;
-    s.el.style.boxShadow = `${wide ? '-7px 0' : '0 -7px'} ${14 + s.rise*18}px rgba(0,0,0,.38)`;
+    const o = s.out, k = 1 - o;
+    const cross = other*.5 + rand(i,2)*other*.035*C.irregular - s.rise*other*C.lift;
+    const cx = (wide ? along : cross)*k + W*.5*o;
+    const cy = (wide ? cross : along)*k + H*.47*o;
+    const full = Math.min(W*C.revealSize / s.w, H*C.revealSize*.95 / s.h);
+    const turn = (C.turn + rand(i,3)*5*C.irregular - s.rise*8) * k;
+    const tilt = (rand(i,4)*2.2*C.irregular + s.v*25) * k;
+    s.el.style.zIndex = o > .02 ? 10000 + Math.round(o*100) : i;
+    s.el.style.transform = `translate(${cx - s.w/2}px,${cy - s.h/2}px) perspective(1400px) ${wide ? 'rotateY' : 'rotateX'}(${wide ? turn : -turn}deg) rotate(${tilt}deg) scale(${1 + (full - 1)*o})`;
+    s.el.style.boxShadow = `${wide ? -7*k : 0}px ${wide ? 24*o : -7*k + 24*o}px ${14 + s.rise*18 + o*40}px rgba(0,0,0,${C.shadow})`;
   }
   requestAnimationFrame(frame);
 }
 
 const axis = e => wide ? e.clientX : e.clientY;
 stage.addEventListener('pointerdown', e => {
-  down = {x: e.clientX, y: e.clientY, last: axis(e), t: performance.now(), moved: false, moving: Math.abs(vel) > .05};
-  vel = 0; tx = px = axis(e); wanted = 1;
+  const s = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sheet')?.sheet;
+  down = {x: e.clientX, y: e.clientY, last: axis(e), t: performance.now(), moved: false,
+    closing: !!open, sheet: open ? null : s, moving: Math.abs(vel) > .05};
+  close(); vel = 0; tx = px = axis(e); wanted = 1;
   stage.setPointerCapture(e.pointerId);
 });
 stage.addEventListener('pointermove', e => {
-  tx = axis(e); wanted = 1;
+  tx = axis(e); if (!open) wanted = 1;
   if (!down) return;
-  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 9) down.moved = true;
-  if (down.moved) { vel = (down.last - axis(e)) / step * .6; pos += vel; }
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) down.moved = true;
+  if (down.moved && !down.done) { vel = (down.last - axis(e)) / ((wide ? W : H) * C.strip) * .6; pos += vel; }
   down.last = axis(e);
 });
 stage.addEventListener('pointerup', e => {
-  const tap = down && !down.moved && !down.moving && performance.now() - down.t < 450;
-  down = null;
+  const d = down; down = null;
   if (e.pointerType !== 'mouse') wanted = 0;
-  const hit = tap && document.elementFromPoint(e.clientX, e.clientY)?.closest('.sheet');
-  if (hit) window.open('https://verse.works/artworks/' + hit.dataset.id, 'verse', 'popup,width=900,height=800');
+  if (d && d.sheet && !d.moved && !d.moving && !d.done && performance.now() - d.t < C.holdDelay) reveal(d.sheet);
 });
 stage.addEventListener('pointercancel', () => { down = null; wanted = 0; });
 stage.addEventListener('pointerleave', () => wanted = 0);
+stage.addEventListener('contextmenu', e => e.preventDefault());
 stage.addEventListener('wheel', e => {
-  e.preventDefault();
+  e.preventDefault(); close();
   vel += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * .003;
 }, {passive: false});
 
-layout();
-requestAnimationFrame(frame);
-load().catch(e => msg.textContent = 'Could not load: ' + e.message);
+// Settings menu: cards.html?admin=1
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch { return ''; } }
+
+function admin() {
+  const panel = $('#panel');
+  const field = (name, help, el, value) => {
+    const l = document.createElement('label'), sm = document.createElement('small'), out = document.createElement('b');
+    sm.textContent = help; el.value = value;
+    l.append(name + ' ', out, sm, el); panel.append(l);
+    return out;
+  };
+  const input = type => Object.assign(document.createElement(type === 'textarea' ? type : 'input'), type === 'textarea' ? {rows: 3} : {type});
+
+  const order = document.createElement('select');
+  order.add(new Option('In order', 'order')); order.add(new Option('Shuffle', 'shuffle'));
+  field('Sequence', 'Shuffle mixes all series, new on every visit', order, C.order);
+  order.onchange = () => { C.order = order.value; build(); };
+
+  for (const [key, name, help, min, max, st] of KNOBS) {
+    const el = Object.assign(input('range'), {min, max, step: st});
+    const out = field(name, help, el, C[key]);
+    out.textContent = C[key];
+    el.oninput = () => { C[key] = out.textContent = Number(el.value); layout(); };
+  }
+  for (const [key, name] of COLORS) {
+    const el = input('color');
+    field(name, 'Background colour', el, C[key]);
+    el.oninput = () => { C[key] = el.value; forced = key.startsWith('dark') ? 'dark' : 'light'; paint(); };
+  }
+  const series = input('textarea');
+  field('Extra series', 'Verse series links, one per line, for any the search misses. Save, then reload', series, C.series);
+  series.onchange = () => C.series = series.value;
+
+  const repo = input('text'), token = input('password');
+  field('Repository', 'owner/name on GitHub', repo, store('cardsRepo') || 'demmagucian/demmagucian.github.io');
+  field('GitHub token', 'Fine-grained, this repository only, Contents read and write. Stays in this browser', token, store('cardsToken'));
+
+  const save = document.createElement('button'), status = document.createElement('p');
+  save.textContent = 'Commit to GitHub';
+  panel.append(save, status);
+  save.onclick = async () => {
+    status.textContent = 'Saving…';
+    store('cardsRepo', repo.value); store('cardsToken', token.value);
+    const url = `https://api.github.com/repos/${repo.value}/contents/cards.json`;
+    const headers = {Authorization: 'Bearer ' + token.value, Accept: 'application/vnd.github+json'};
+    try {
+      const old = await fetch(url, {headers, cache: 'no-store'});
+      if (!old.ok && old.status !== 404) throw new Error('GitHub answered ' + old.status);
+      const sha = old.ok ? (await old.json()).sha : undefined;
+      const content = btoa(unescape(encodeURIComponent(JSON.stringify(C, null, 2))));
+      const res = await fetch(url, {method: 'PUT', headers, body: JSON.stringify({message: 'Update archive settings', content, sha})});
+      if (!res.ok) throw new Error('GitHub answered ' + res.status);
+      status.textContent = 'Saved. The site updates in a minute or two.';
+    } catch (e) { status.textContent = 'Not saved: ' + e.message; }
+  };
+  $('#gear').hidden = false;
+  $('#gear').onclick = () => panel.hidden = !panel.hidden;
+}
+
+(async () => {
+  try {
+    const r = await fetch('cards.json', {cache: 'no-store'});
+    if (r.ok) Object.assign(C, await r.json());
+  } catch {}
+  paint();
+  if (params.has('admin')) admin();
+  layout();
+  requestAnimationFrame(frame);
+  await load();
+})().catch(e => msg.textContent = 'Could not load: ' + e.message);
 </script>
 </body>
 </html>
