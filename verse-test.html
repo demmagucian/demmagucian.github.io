@@ -13,9 +13,11 @@
   #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
   button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
   #grid img{display:block;width:100%;aspect-ratio:var(--r,4/5);object-fit:contain}
-  dialog{border:0;padding:12px;background:var(--bg);color:var(--fg);text-align:center}
+  dialog{box-sizing:border-box;width:min(560px,94vw);max-height:92vh;overflow:auto;border:0;padding:16px;background:var(--bg);color:var(--fg)}
   dialog::backdrop{background:rgba(128,128,128,.85)}
-  dialog img{max-width:88vw;max-height:80vh;display:block;margin-bottom:8px}
+  dialog img{display:block;max-width:100%;max-height:60vh;margin:0 auto 12px}
+  dialog h2{font-size:15px;font-weight:normal;margin:0 0 8px}
+  dialog p{margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
   dialog a{color:inherit;margin-right:20px}
 </style>
 </head>
@@ -23,7 +25,8 @@
 <h1 id="title">Verse grid test</h1>
 <p id="status">Loading…</p>
 <div id="grid"></div>
-<dialog id="big"><img alt=""><a target="_blank" rel="noopener">View on Verse</a><button>Close</button></dialog>
+<dialog id="big"><img alt=""><h2></h2><p id="sale"></p><p id="desc"></p><p id="details"></p>
+<button>Close</button></dialog>
 
 <script>
 const SLUG = new URLSearchParams(location.search).get('slug')
@@ -48,24 +51,83 @@ const IMG = `... on IStaticAsset { baseUrlTemplate }
   ... on VideoAsset { previewImageUrlTemplate }
   ... on SVGAsset { previewImageUrlTemplate }`;
 
-let shown = 0;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const num = w => Number((w.title || '').match(/#(\d+)/)?.[1] ?? Infinity);
+const plain = md => (md || '').replace(/\[([^\]]*)\]\(([^)]*)\)/g, '$1 ($2)').replace(/[*_`#>\\]+/g, '');
+const cache = new Map();
+let current;
 
-function add(asset, label) {
-  const t = asset && (asset.previewImageUrlTemplate || asset.baseUrlTemplate);
-  if (!t) return;
-  const btn = document.createElement('button');
-  const img = new Image();
-  img.loading = 'lazy';
-  img.alt = label;
-  img.src = url(t, 'w320');
-  btn.append(img);
-  btn.onclick = () => {
-    $('#big img').src = url(t, 'w1400');
-    $('#big img').alt = label;
-    $('#big').showModal();
-  };
-  $('#grid').append(btn);
-  shown++;
+// Three separate requests, so one failing does not hide the others
+async function getDetails(id) {
+  const art = fields => gql(`query($ids: [ID!]) {
+    artworksPage(request: {filter: {ids: $ids}, first: 1}) { nodes { ${fields} } } }`, {ids: [id]})
+    .then(d => d.artworksPage.nodes[0]);
+  const safe = p => p.catch(() => null);
+  const info = await safe(art('description year license blockchain contractAddress saleDetails'));
+  const sale = await safe(art(`floorListing { price { value currency } source }
+    primaryMarketListing { startsAt endsAt endedAt strategy {
+      ... on PMBuyNowLimitedEditionStrategy { price { value currency } maxEditions stats { issuedEditions } }
+      ... on PMBuyNowOpenEditionStrategy { price { value currency } }
+      ... on PMAuctionStrategy { minimumBid { value currency } } } }`));
+  await wait(300);
+  const ed = await safe(gql(`query($ids: [ID!]) {
+    assetsPage(filter: {artworkIds: $ids, assetType: EDITION}, first: 1) { nodes { asset { ... on Edition {
+      tokenId status floorListing { price { value currency } source }
+      owner {
+        ... on UserEditionOwner { owner { username linkedWallets { address } } }
+        ... on BlockchainAddressEditionOwner { blockchainAddress { address ensName } }
+      } } } } } }`, {ids: [id]}));
+  return {info, sale, edition: ed && ed.assetsPage.nodes[0]?.asset, edFailed: !ed};
+}
+
+// Change here if Verse uses another address for a single artwork
+const artworkUrl = id => 'https://verse.works/artworks/' + id;
+
+function showStatus(id, {sale, edition, edFailed}) {
+  const pm = sale?.primaryMarketListing;
+  const st = pm?.strategy;
+  const now = Date.now();
+  const soldOut = st?.maxEditions != null && st.stats.issuedEditions >= st.maxEditions;
+  const primary = pm && !pm.endedAt && !soldOut &&
+    Date.parse(pm.startsAt) <= now && Date.parse(pm.endsAt) > now;
+
+  if (primary || edition?.floorListing || sale?.floorListing) {
+    const a = document.createElement('a');
+    a.href = artworkUrl(id);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'Available on Verse';
+    $('#sale').replaceChildren(a);
+    return;
+  }
+  const u = edition?.owner?.owner;
+  const w = edition?.owner?.blockchainAddress;
+  const who = u ? (u.username || u.linkedWallets?.[0]?.address) : (w && (w.ensName || w.address));
+  $('#sale').textContent = who ? 'Owned by ' + who :
+    (edFailed || !sale ? 'Availability could not be loaded.' : '');
+}
+
+async function open(w, t) {
+  current = w.id;
+  $('#big img').src = url(t, 'w1400');
+  $('#big img').alt = w.title;
+  $('#big h2').textContent = w.title;
+  $('#sale').textContent = 'Loading details…';
+  $('#desc').textContent = $('#details').textContent = '';
+  $('#big').showModal();
+  $('#big').scrollTop = 0;
+
+  if (!cache.has(w.id)) cache.set(w.id, getDetails(w.id));
+  const d = await cache.get(w.id);
+  if (!d.info || !d.sale || d.edFailed) cache.delete(w.id); // retry next time
+  if (current !== w.id) return;
+  const i = d.info || {};
+  showStatus(w.id, d);
+  $('#desc').textContent = plain(i.description);
+  $('#details').textContent = [
+    ['Year', i.year], ['Blockchain', i.blockchain], ['Contract', i.contractAddress],
+    ['Token', d.edition?.tokenId], ['License', i.license]
+  ].filter(x => x[1]).map(x => x.join(': ')).join('\n') || 'Details could not be loaded.';
 }
 
 async function start() {
@@ -74,21 +136,36 @@ async function start() {
   }`, {slug: SLUG})).collectionsPage.nodes[0];
   if (!c) throw new Error('No collection found for this link.');
   $('#title').textContent = c.name;
-  $('#big a').href = 'https://verse.works/series/' + SLUG;
 
+  const works = [];
   let after = null;
   do {
     const page = (await gql(`query($id: ID!, $after: Cursor) {
       artworksPage(request: {filter: {collectionIds: [$id]}, first: 20, after: $after}) {
         pageInfo { endCursor hasNextPage }
-        nodes { title cover { ${IMG} } }
+        nodes { id title cover { ${IMG} } }
       }
     }`, {id: c.id, after})).artworksPage;
-    page.nodes.forEach(w => add(w.cover, w.title || ''));
-    $('#status').textContent = shown + ' artworks';
+    works.push(...page.nodes);
+    $('#status').textContent = `Loading… ${works.length}`;
     after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-    if (after) await new Promise(r => setTimeout(r, 300));
+    if (after) await wait(300);
   } while (after);
+
+  works.sort((x, y) => num(x) - num(y));
+  for (const w of works) {
+    const t = w.cover && (w.cover.previewImageUrlTemplate || w.cover.baseUrlTemplate);
+    if (!t) continue;
+    const btn = document.createElement('button');
+    const img = new Image();
+    img.loading = 'lazy';
+    img.alt = w.title;
+    img.src = url(t, 'w320');
+    btn.append(img);
+    btn.onclick = () => open(w, t);
+    $('#grid').append(btn);
+  }
+  $('#status').textContent = $('#grid').children.length + ' artworks';
 }
 
 const fail = e => {
