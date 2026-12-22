@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Demma Guciàn — Archive</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#050505;overscroll-behavior:none}
+  canvas{display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #msg{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#aaa;font:14px Georgia,serif;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="msg">loading…</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const CONFIG = {
+  slug: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
+  height: 2.3,     // sheet height
+  spacing: .27,    // distance between sheets
+  opening: .32,    // extra room around the centre
+  irregular: 1,    // 0 = tidy, 2 = very loose
+  wave: .55,       // how much paper lifts under finger or cursor
+  drift: 1         // idle movement
+};
+
+const msg = document.getElementById('msg');
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, .1, 60);
+camera.position.z = 7;
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const vertexShader = `
+uniform float time, seed, speed, wave, drift;
+uniform vec3 pointer; // x, y, strength
+varying vec2 vUv; varying float vLight;
+float lift(vec2 p, vec3 w) {
+  float curl = (.07 + .05*sin(seed*7.)) * p.x*p.x + .05*sin(p.x*1.7 + seed*3.)*p.y;
+  float breeze = .045*drift*sin(time*.8 + seed*6. + p.y*2.2 + p.x);
+  float drag = speed * (p.y*p.y*.35 + .08*sin(p.x*3. + seed));
+  vec2 d = w.xy - pointer.xy;
+  return curl + breeze + drag + wave*pointer.z*exp(-dot(d,d)*1.6);
+}
+void main() {
+  vUv = uv;
+  vec3 p = position;
+  vec3 w = (modelMatrix * vec4(p,1.)).xyz;
+  float h = lift(p.xy, w), e = .05;
+  float hx = lift(p.xy + vec2(e,0.), w + vec3(e,0.,0.));
+  float hy = lift(p.xy + vec2(0.,e), w + vec3(0.,e,0.));
+  vec3 n = normalize(vec3(-(hx-h)/e, -(hy-h)/e, 1.));
+  vLight = .42 + .66*max(dot(n, normalize(vec3(-.3,.55,.8))), 0.);
+  p.z += h;
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p,1.);
+}`;
+
+const fragmentShader = `
+uniform sampler2D map; uniform float ready, dim, seed;
+varying vec2 vUv; varying float vLight;
+void main() {
+  float grain = fract(sin(dot(vUv*640. + seed, vec2(12.9898,78.233))) * 43758.5453);
+  vec3 paper = vec3(.91,.89,.84);
+  vec2 q = (vUv - .5) * vec2(1.09,1.07) + .5;
+  float inside = step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.) * ready;
+  vec3 c = mix(paper, texture2D(map,q).rgb, inside);
+  c *= vLight * mix(.62, 1., smoothstep(0., .4, vUv.y)); // shade under the sheet in front
+  c += (grain - .5) * .05;
+  gl_FragColor = vec4(c*dim, 1.);
+}`;
+
+const rand = (i, k) => { const x = Math.sin(i*127.1 + k*311.7) * 43758.5453; return (x - Math.floor(x))*2 - 1; };
+const pointer = new THREE.Vector3(9, 9, 0), target = new THREE.Vector3(9, 9, 0);
+const sheets = [], far = [], uniformsTime = {value: 0}, uniformsSpeed = {value: 0};
+
+function sheet(geo, tex, i, dim) {
+  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({vertexShader, fragmentShader, side: THREE.DoubleSide,
+    uniforms: {time: uniformsTime, speed: uniformsSpeed, pointer: {value: pointer}, seed: {value: rand(i,1)*3},
+      wave: {value: dim < 1 ? .15 : CONFIG.wave}, drift: {value: CONFIG.drift},
+      map: tex.map, ready: tex.ready, dim: {value: dim}}}));
+  scene.add(m);
+  return m;
+}
+
+async function gql(query, variables) {
+  const res = await fetch('https://api.verse.works/query', {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query, variables})});
+  const json = await res.json();
+  if (json.errors) throw new Error(json.errors[0].message);
+  return json.data;
+}
+
+async function load() {
+  const c = (await gql(`query($slug: String!) { collectionsPage(request: {filter: {slugs: [$slug]}, first: 1}) { nodes { id } } }`,
+    {slug: CONFIG.slug})).collectionsPage.nodes[0];
+  const works = []; let after = null;
+  do {
+    const page = (await gql(`query($id: ID!, $after: Cursor) {
+      artworksPage(request: {filter: {collectionIds: [$id]}, first: 20, after: $after}) {
+        pageInfo { endCursor hasNextPage }
+        nodes { id title cover { ... on ImageAsset { baseUrlTemplate aspectRatio } } } } }`, {id: c.id, after})).artworksPage;
+    works.push(...page.nodes);
+    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+    if (after) await new Promise(r => setTimeout(r, 300));
+  } while (after);
+
+  const num = w => Number((w.title || '').match(/#(\d+)/)?.[1] ?? 1e6);
+  works.sort((a, b) => num(a) - num(b));
+  const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
+  let failed = 0;
+  works.filter(w => w.cover?.baseUrlTemplate).forEach((w, i) => {
+    const h = CONFIG.height, width = h * (w.cover.aspectRatio || .8);
+    const geo = new THREE.PlaneGeometry(width, h, 18, 22);
+    const tex = {map: {value: null}, ready: {value: 0}};
+    loader.load(w.cover.baseUrlTemplate.replace('{{SIZE}}','w480').replace('{{FORMAT}}','jpeg'),
+      t => { tex.map.value = t; tex.ready.value = 1; },
+      undefined, () => { msg.textContent = ++failed + ' images could not load'; });
+    const m = sheet(geo, tex, i, 1);
+    m.userData.id = w.id;
+    sheets.push(m);
+    if (i % 3 === 0) { // dim archive behind
+      const b = sheet(geo, tex, i + 500, .2);
+      b.scale.setScalar(.55);
+      far.push(b);
+    }
+  });
+  msg.textContent = '';
+}
+
+// Scrolling, hovering and tapping
+let pos = 3, vel = 0, down = null;
+const el = renderer.domElement, ray = new THREE.Raycaster();
+const ndc = e => new THREE.Vector2(e.clientX/innerWidth*2 - 1, 1 - e.clientY/innerHeight*2);
+const clamp = v => Math.max(0, Math.min(sheets.length - 1, v));
+function aim(e) {
+  const n = ndc(e), h = Math.tan(THREE.MathUtils.degToRad(20)) * 7;
+  target.set(n.x*h*camera.aspect, n.y*h, 1);
+}
+el.addEventListener('pointerdown', e => {
+  down = {x: e.clientX, y: e.clientY, last: e.clientY, t: performance.now(), moved: false, moving: Math.abs(vel) > .02};
+  vel = 0; aim(e); el.setPointerCapture(e.pointerId);
+});
+el.addEventListener('pointermove', e => {
+  aim(e);
+  if (!down) return;
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 9) down.moved = true;
+  if (down.moved) {
+    const step = (down.last - e.clientY) / innerHeight * 16;
+    pos = clamp(pos + step); vel = step;
+  }
+  down.last = e.clientY;
+});
+el.addEventListener('pointerup', e => {
+  const tap = down && !down.moved && !down.moving && performance.now() - down.t < 450;
+  down = null;
+  if (e.pointerType !== 'mouse') target.z = 0;
+  if (!tap) return;
+  vel = 0;
+  ray.setFromCamera(ndc(e), camera);
+  const hit = ray.intersectObjects(sheets.filter(s => s.visible))[0];
+  if (hit) window.open('https://verse.works/artworks/' + hit.object.userData.id, 'verse',
+    'popup,width=900,height=800');
+});
+el.addEventListener('pointercancel', () => { down = null; target.z = 0; });
+el.addEventListener('pointerleave', () => target.z = 0);
+el.addEventListener('wheel', e => { e.preventDefault(); vel += e.deltaY * .0012; }, {passive: false});
+
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const k = Math.min((now - last) / 16.7, 3); last = now;
+  if (!down) { pos = clamp(pos + vel*k); vel *= Math.pow(.93, k); }
+  uniformsTime.value = now / 1000;
+  uniformsSpeed.value += (Math.max(-.6, Math.min(.6, vel*3)) - uniformsSpeed.value) * .08*k;
+  pointer.lerp(target, .09*k);
+  const t = now / 1000 * CONFIG.drift, I = CONFIG.irregular;
+
+  sheets.forEach((s, i) => {
+    const d = i - pos;
+    s.visible = Math.abs(d) < 16;
+    if (!s.visible) return;
+    s.position.set(
+      rand(i,2)*.22*I + Math.sin(t*.35 + i)*.025,
+      -d*CONFIG.spacing - Math.tanh(d*1.3)*CONFIG.opening + rand(i,3)*.07*I,
+      d*.035 - Math.min(Math.abs(d), 12)*.09);
+    s.rotation.set(-.12 - Math.max(-.35, Math.min(.35, d*.05)), rand(i,4)*.09*I,
+      rand(i,5)*.075*I + Math.sin(t*.5 + i*2)*.008);
+  });
+
+  const half = 6 * camera.aspect + 1;
+  far.forEach((s, j) => {
+    const cols = 7, x = ((j % cols + .5) / cols*2 - 1) * half;
+    const rows = Math.ceil(far.length / cols), span = rows * 1.9;
+    const y = ((Math.floor(j / cols)*1.9 + pos*.18 + t*.05 + rand(j,6)*.4) % span + span) % span - span/2;
+    s.position.set(x + rand(j,7)*.3, y, -4);
+    s.rotation.z = rand(j,8)*.1;
+  });
+  renderer.render(scene, camera);
+});
+
+load().catch(e => msg.textContent = 'Could not load: ' + e.message);
+</script>
+</body>
+</html>
