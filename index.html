@@ -840,7 +840,7 @@ function initSection(k) {   // built once, the first time the item is opened
   if (S.kind === 'archive') {
     el.classList.add('flush'); secLoaded[k] = false;
     const f = document.createElement('iframe'); f.className = 'sec-frame'; f.title = 'Artworks';
-    f.src = `${S.url}?embed=1&theme=${cardsTone()}&v=${CONFIG.v}`; cardsFrame = f;
+    f.src = `${S.url}?embed=1&theme=${cardsTone()}&v=${Date.now()}`; cardsFrame = f;
     addEventListener('message', e => { if (e.source === f.contentWindow && e.data === 'cards-ready') { toCards(); markLoaded(k); } });
     setTimeout(() => markLoaded(k), 20000);
     el.appendChild(f);
