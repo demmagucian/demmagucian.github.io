@@ -7,45 +7,70 @@
 <style>
   *{box-sizing:border-box;touch-action:pan-y}
   html,body{margin:0;height:100%;overflow:hidden}
-  body{color:var(--fg);font:14px/1.4 Georgia,serif;background:radial-gradient(120% 80% at 50% 30%,var(--a),var(--b))}
-  #stage{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:60px var(--gap) var(--gap)}
-  #grid{display:grid;justify-content:center;gap:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,var(--max)))}
-  .item{padding:0;border:0;background:none;cursor:pointer}
-  .item img{display:block;width:100%;height:100%;object-fit:contain}
+  body{color:var(--fg);font:14px/1.5 var(--font,Georgia,serif);background:radial-gradient(120% 80% at 50% 30%,var(--a),var(--b))}
+  #stage{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:contain;padding:calc(var(--gap) + 24px) calc(var(--gap) + 10px)}
+  #grid{display:grid;justify-content:center;align-items:center;gap:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,var(--max)))}
+  .item{position:relative;padding:0;border:0;background:none;cursor:pointer;will-change:transform;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}
+  .item i{position:absolute;inset:0;background:#000;opacity:var(--sh);box-shadow:0 0 10px 3px #000;transform:translate(2px,4px)}
+  .item img{position:relative;display:block;width:100%;height:100%;object-fit:cover}
+  .item::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.13),transparent 35%,transparent 70%,rgba(0,0,0,.14));box-shadow:inset 0 1px rgba(255,255,255,.35),inset 0 -1px rgba(0,0,0,.3)}
+  .item:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
   button{font:inherit;cursor:pointer}
-  #order{position:absolute;top:12px;right:16px;z-index:2;color:#eee;background:rgba(20,20,20,.8);border:1px solid #666;border-radius:99px;padding:6px 16px}
-  #veil{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
-  #pop{position:relative;width:75%;height:75%;background:#fff;color:#000;border-radius:8px;overflow:hidden}
-  #body{position:absolute;inset:44px 0 0;overflow:auto}
-  #x{position:absolute;top:6px;left:8px;width:32px;height:32px;border:1px solid #999;border-radius:50%;background:#fff;color:#000}
-  #msg{position:absolute;left:16px;top:18px;pointer-events:none}
-  #gear,#panel{position:absolute;z-index:3;background:#151515;color:#eee;border:1px solid #555}
+  #veil{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:14px}
+  #shade{position:absolute;inset:0;background:var(--shade);opacity:var(--fade)}
+  #pop{position:relative;display:flex;width:min(1100px,100%);height:min(760px,100%);background:var(--sheet);color:var(--fg);box-shadow:0 2px 6px rgba(0,0,0,.3),0 24px 60px rgba(0,0,0,.35)}
+  #big{flex:1.5;min-width:0;min-height:0;object-fit:contain;width:100%;padding:20px}
+  #info{flex:1;min-width:0;overflow:auto;padding:52px 24px 24px;overflow-wrap:anywhere}
+  #info h2{font:inherit;font-size:20px;line-height:1.3;margin:0 0 14px}
+  #info a{color:inherit;text-underline-offset:3px}
+  #info p{margin:0 0 12px}
+  #info dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:22px 0 0;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--fg) 25%,transparent)}
+  #info dt{opacity:.6}#info dd{margin:0}
+  #x{position:absolute;top:10px;right:10px;z-index:1;width:34px;height:34px;border:0;background:none;color:inherit;font-size:18px}
+  @media (orientation:portrait){#pop{flex-direction:column;height:100%}#big{flex:none;height:52%;padding:52px 16px 8px}#info{padding:12px 20px 24px}}
+  #msg{position:absolute;left:16px;top:8px;pointer-events:none}
+  #gear,#panel{position:absolute;z-index:30;background:#151515;color:#eee;border:1px solid #555}
   #gear{left:14px;bottom:14px;width:42px;height:42px;border-radius:50%;font-size:20px}
   #panel{right:8px;top:56px;bottom:8px;width:min(300px,80%);overflow:auto;padding:14px;border-radius:12px}
   #panel label{display:block;margin-bottom:12px}
   #panel small{display:block;color:#999}
-  #panel input,#panel textarea{width:100%;font:inherit}
+  #panel h3{font-size:15px;margin:18px 0 8px}
+  #panel input,#panel textarea,#panel select{width:100%;font:inherit}
   [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div id="stage"><div id="grid"></div></div>
-<button id="order">In order</button>
 <div id="msg">loading…</div>
-<div id="veil" hidden><div id="pop" role="dialog" aria-modal="true"><button id="x" aria-label="Close">✕</button><div id="body"></div></div></div>
+<div id="veil" hidden><div id="shade"></div><div id="pop" role="dialog" aria-modal="true" aria-label="Artwork"><button id="x" aria-label="Close">✕</button><img id="big" alt=""><div id="info"></div></div></div>
 <button id="gear" hidden>⚙</button>
 <div id="panel" hidden></div>
-<script src="https://unpkg.com/verse-embedded@1.1.5/dist/verse-embedded.js"></script>
 <script>
 const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
-  order: 'order', colsH: 6, colsV: 3, maxSize: 260, gap: 14,
+  order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
+  fade: 80, fadeColor: 'auto', storage: '', font: '', colsH: 6, colsV: 3, maxSize: 260, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505'};
-const KNOBS = [
+const KNOBS = [ // [key, name, help, min, max, step]
+  'Grid',
   ['colsH','Columns, horizontal','Images per row on a wide screen',1,20,1],
   ['colsV','Columns, vertical','Images per row on a tall screen',1,10,1],
-  ['maxSize','Image size','Largest width of an image; it shrinks to keep your columns',40,700,5],
-  ['gap','Framing','Distance between images',0,80,1]];
+  ['maxSize','Image size','Largest width of an image',40,700,5],
+  ['gap','Framing','Distance between images',0,80,1],
+  'Paper',
+  ['tilt','Tilt','Largest resting rotation, degrees',0,15,.5],
+  ['scatter','Scatter','How far sheets stray from the grid, %',0,30,1],
+  ['overlap','Overlap','Sheets grown beyond their cell, %',0,40,1],
+  ['shadow','Shadow','Depth of the sheet shadow',0,80,1],
+  'Movement',
+  ['wind','Wind','Push from a passing pointer or finger',0,100,1],
+  ['reach','Reach','How far the wind carries, px',40,600,10],
+  ['lift','Lift','Rise under hover or touch, px',0,40,1],
+  ['settle','Settle','Higher stops sooner',5,100,1],
+  ['flutter','Scroll flutter','Movement while scrolling',0,100,1],
+  ['press','Click push','Dip when clicked',0,100,1],
+  'Pop-up',
+  ['fade','Fade','How much the grid fades behind, %',0,100,1]];
 const $ = s => document.querySelector(s);
 const msg = $('#msg');
 const params = new URLSearchParams(location.search);
@@ -56,6 +81,7 @@ function paint() {
   document.body.style.setProperty('--a', C[k+'A']);
   document.body.style.setProperty('--b', C[k+'B']);
   document.body.style.setProperty('--fg', dark ? '#ddd' : '#222');
+  document.body.style.setProperty('--sheet', dark ? '#161514' : '#fbfaf7');
 }
 media.addEventListener('change', paint);
 // index.html can switch the lights: frame.contentWindow.postMessage({theme:'dark'}, location.origin)
@@ -64,12 +90,17 @@ addEventListener('message', e => { if (e.origin === location.origin && e.data?.t
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let works = [];
 
-async function gql(query, variables) {
+let turn = Promise.resolve(); // Verse allows 5 requests a second
+async function gql(query, variables, tries = 3) {
+  const slot = turn; turn = slot.then(() => wait(250)); await slot;
   const res = await fetch('https://api.verse.works/query', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query, variables})});
+  if (res.status === 429 && tries) {
+    await wait((Number(res.headers.get('Retry-After')) || 2) * 1000);
+    return gql(query, variables, tries - 1);
+  }
   const json = await res.json();
   if (json.errors) throw new Error(json.errors[0].message);
-  await wait(250);
   return json.data;
 }
 
@@ -111,63 +142,249 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v9 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v10 · ${works.length} works, ${ids.size} series` : '';
   build();
   if (parent !== window) parent.postMessage('cards-ready', location.origin);
 }
 
 const src = (w, size) => w.cover.baseUrlTemplate.replace('{{SIZE}}', size).replace('{{FORMAT}}', 'webp');
 
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const stage = $('#stage'), grid = $('#grid');
+let sheets = [], moving = new Set(), frame = 0, last = 0;
+
 function apply() {
   const root = document.documentElement.style;
   root.setProperty('--cols', innerWidth > innerHeight ? C.colsH : C.colsV);
   root.setProperty('--max', C.maxSize + 'px');
   root.setProperty('--gap', C.gap + 'px');
+  root.setProperty('--sh', C.shadow / 100);
+  root.setProperty('--fade', C.fade / 100);
+  root.setProperty('--shade', C.fadeColor === 'auto' ? (isDark ? '#000' : '#fff') : C.fadeColor);
+  if (C.font) document.body.style.setProperty('--font', C.font);
+  sheets.forEach(draw);
+  measure();
 }
 addEventListener('resize', apply);
+media.addEventListener('change', apply);
+addEventListener('message', () => apply());
+
+// Same "random" place for a given work on every visit
+function seeded(text) {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => ((h = Math.imul(h ^ (h >>> 15), 2246822519) + 1 | 0) >>> 0) / 4294967296 * 2 - 1;
+}
+function draw(s) {
+  const {p} = s;
+  s.el.style.transform = `translate(${s.dx * C.scatter}%,${s.dy * C.scatter}%) perspective(800px) translate3d(0,${-p[3]}px,0) rotateX(${p[0]}deg) rotateY(${p[1]}deg) rotate(${s.r * C.tilt + p[2]}deg) scale(${1 + C.overlap / 100})`;
+  s.shade.style.transform = `translate(${2 + p[3] * .3 - p[1] * .4}px,${4 + p[3] * .8 + p[0] * .4}px)`;
+}
+function measure() {
+  for (const s of sheets) { s.cx = s.el.offsetLeft + s.el.offsetWidth / 2; s.cy = s.el.offsetTop + s.el.offsetHeight / 2; }
+}
+function wake(s) {
+  moving.add(s);
+  if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick); }
+}
+// Each sheet is four damped springs: two tilts, a twist and a lift
+function tick(now) {
+  const dt = Math.min((now - last) / 1000, .032); last = now;
+  for (const s of moving) {
+    let energy = 0;
+    s.p.forEach((x, i) => {
+      const off = x - (i === 3 ? s.up : 0);
+      s.v[i] += (-90 * off - (2 + C.settle / 7) * s.v[i]) * dt;
+      s.p[i] = Math.max(-30, Math.min(30, x + s.v[i] * dt));
+      energy += Math.abs(off) + Math.abs(s.v[i]) / 10;
+    });
+    if (energy < .08) { s.p = [0, 0, 0, s.up]; s.v = [0, 0, 0, 0]; moving.delete(s); }
+    draw(s);
+  }
+  frame = moving.size ? requestAnimationFrame(tick) : 0;
+}
+function gust(x, y, vx, vy) {
+  if (still.matches || !$('#veil').hidden) return;
+  const box = grid.getBoundingClientRect(), gx = x - box.left, gy = y - box.top, k = C.wind / 40;
+  const clip = v => Math.max(-40, Math.min(40, v)) * k;
+  vx = clip(vx); vy = clip(vy);
+  for (const s of sheets) {
+    const f = 1 - Math.hypot(gx - s.cx, gy - s.cy) / C.reach;
+    if (f <= 0) continue;
+    s.v[0] -= vy * f * 1.6; s.v[1] += vx * f * 1.6;
+    s.v[2] += (vx - vy) * s.r * f * .7;
+    s.v[3] += Math.hypot(vx, vy) * f * .8;
+    wake(s);
+  }
+}
+let mouse, finger;
+stage.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  if (mouse) gust(e.clientX, e.clientY, e.clientX - mouse.x, e.clientY - mouse.y);
+  mouse = {x: e.clientX, y: e.clientY};
+});
+stage.addEventListener('pointerleave', () => mouse = null);
+// touch events keep firing while the page scrolls, pointer events don't
+stage.addEventListener('touchstart', e => finger = e.touches[0], {passive: true});
+stage.addEventListener('touchmove', e => {
+  const t = e.touches[0];
+  if (finger) gust(t.clientX, t.clientY, t.clientX - finger.clientX, t.clientY - finger.clientY);
+  finger = t;
+}, {passive: true});
+let lastTop = 0;
+stage.addEventListener('scroll', () => {
+  const d = Math.max(-30, Math.min(30, stage.scrollTop - lastTop)) * C.flutter / 100;
+  lastTop = stage.scrollTop;
+  if (still.matches || !d) return;
+  const box = grid.getBoundingClientRect();
+  for (const s of sheets) {
+    const y = box.top + s.cy;
+    if (y < -100 || y > innerHeight + 100) continue;
+    s.v[0] += d * (.6 + Math.random()); s.v[2] += d * s.r * .5; wake(s);
+  }
+}, {passive: true});
 
 function build() {
   const list = [...works];
   if (C.order === 'shuffle') for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]];
   }
-  $('#order').textContent = C.order === 'shuffle' ? 'Shuffle' : 'In order';
-  $('#grid').replaceChildren(...list.map(w => {
-    const b = document.createElement('button'), img = new Image();
-    b.className = 'item'; b.style.aspectRatio = w.cover.aspectRatio || .8;
-    img.alt = w.title || ''; img.loading = 'lazy'; img.src = src(w, 'w640');
-    b.append(img);
-    b.onclick = () => show(w.id);
-    return b;
-  }));
+  moving.clear();
+  sheets = list.map(w => {
+    const el = document.createElement('button'), shade = document.createElement('i'), img = new Image();
+    const rnd = seeded(String(w.id));
+    el.className = 'item'; el.style.aspectRatio = w.cover.aspectRatio || .8;
+    el.style.zIndex = 1 + Math.floor((rnd() + 1) * 4);
+    img.alt = w.title || ''; img.loading = 'lazy'; img.draggable = false; img.src = src(w, 'w640');
+    el.append(shade, img);
+    const s = {el, shade, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
+    const raise = on => { if (still.matches) return; s.up = on ? C.lift : 0; wake(s); };
+    el.onpointerenter = () => raise(true);
+    el.onpointerleave = el.onpointercancel = () => raise(false);
+    el.onclick = () => {
+      if (!still.matches) { s.v[3] -= C.press * 4; s.v[0] += C.press * 2; wake(s); }
+      setTimeout(() => show(w, el), still.matches ? 0 : 140);
+    };
+    return s;
+  });
+  grid.replaceChildren(...sheets.map(s => s.el));
+  sheets.forEach(draw);
+  measure();
 }
-$('#order').onclick = () => { C.order = C.order === 'order' ? 'shuffle' : 'order'; build(); $('#stage').scrollTop = 0; };
 
-// Verse's own item page, inside the pop-up
-let verse = null;
-function show(id) {
-  const box = document.createElement('div');
-  box.setAttribute('verse-artwork-id', id);
-  $('#body').replaceChildren(box);
+// Pop-up
+const cache = new Map();
+let artist, opened = null, from = null;
+const make = (tag, text, props) => Object.assign(document.createElement(tag), {textContent: text || ''}, props);
+
+function details(id) {
+  if (!cache.has(id)) cache.set(id, (async () => {
+    artist ??= gql(`query($n: String!) { userByUsername(username: $n) { id linkedWallets { address } } }`,
+      {n: C.artist}).then(d => d.userByUsername).catch(() => null);
+    const me = await artist;
+    const d = await gql(`query($a: [ID!]) {
+      artworksPage(request: {filter: {ids: $a}, first: 1}) { nodes { description
+        primaryMarketListing { startsAt endsAt endedAt } floorListing { id }
+        collection { description contract { contractType } }
+        cover { ... on ImageAsset { mimeType width height fileSize }
+          ... on VideoAsset { mimeType width height fileSize } ... on SVGAsset { mimeType fileSize } } } }
+      assetsPage(filter: {artworkIds: $a, assetType: EDITION}, first: 100) { totalCount
+        nodes { asset { ... on Edition { status contractInfo { contractType }
+          owner { ... on UserEditionOwner { owner { id username linkedWallets { address network } } }
+            ... on BlockchainAddressEditionOwner { blockchainAddress { address } } } } } } } }`, {a: [id]});
+    const a = d.artworksPage.nodes[0] || {};
+    const editions = d.assetsPage.nodes.map(n => n.asset).filter(e => e?.owner);
+    const mine = new Set((me?.linkedWallets || []).map(w => w.address.toLowerCase()));
+    const short = x => x.slice(0, 5) + 'xxx' + x.slice(-4);
+    const owners = [];
+    for (const e of editions) {
+      if (e.status === 'NOT_MINTED' || e.status === 'BURNED') continue;
+      const u = e.owner.owner, wallet = e.owner.blockchainAddress?.address;
+      if (u) {
+        if (u.id === me?.id || u.username === C.artist) continue;
+        const w = u.linkedWallets?.find(x => x.network === 'Ethereum');
+        const name = u.username || (w && short(w.address));
+        if (name) owners.push(name);
+      } else if (wallet && !mine.has(wallet.toLowerCase())) owners.push(short(wallet));
+    }
+    const p = a.primaryMarketListing, now = Date.now();
+    const primary = p && !p.endedAt && Date.parse(p.startsAt) <= now && Date.parse(p.endsAt) > now;
+    const type = editions.find(e => e.contractInfo)?.contractInfo.contractType || a.collection?.contract?.contractType;
+    return {a, owners, type, total: d.assetsPage.totalCount, available: Boolean(primary || a.floorListing)};
+  })().catch(e => { cache.delete(id); throw e; }));
+  return cache.get(id);
+}
+
+// Verse descriptions are Markdown: keep paragraphs and link text, never raw HTML
+const plain = md => md.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  .replace(/^#+\s*/gm, '').replace(/(\*\*|__|\*|`)/g, '').replace(/<[^>]+>/g, '').trim();
+
+async function show(w, el) {
+  if (!$('#veil').hidden) return;
+  opened = w.id; from = el;
+  const big = $('#big'), info = $('#info');
+  const link = text => make('a', text, {href: 'https://verse.works/artworks/' + w.id, target: '_blank', rel: 'noopener'});
+  big.src = src(w, 'w640'); big.alt = w.title || '';
+  const hi = new Image(); hi.onload = () => { if (opened === w.id) big.src = hi.src; }; hi.src = src(w, 'w1280');
+  const status = make('p', 'loading…');
+  info.replaceChildren(make('h2', w.title || 'Untitled'), status);
+  info.scrollTop = 0;
+  apply();
   $('#veil').hidden = false;
+  $('#x').focus({preventScroll: true});
+  if (!still.matches) {
+    const a = el.getBoundingClientRect(), b = $('#pop').getBoundingClientRect();
+    $('#pop').animate([{transform: `translate(${a.x + a.width / 2 - b.x - b.width / 2}px,${a.y + a.height / 2 - b.y - b.height / 2}px) scale(${a.width / b.width}) rotate(-3deg)`, opacity: 0}, {transform: 'none', opacity: 1}], {duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)'});
+    $('#shade').animate([{opacity: 0}, {opacity: C.fade / 100}], 380);
+  }
   try {
-    verse = verse || new VerseEmbed({baseUrl: 'https://iframe.verse.works', minHeight: $('#body').clientHeight});
-    verse.initialize();
-  } catch (e) {
-    const a = document.createElement('a');
-    a.href = 'https://verse.works/artworks/' + id; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open on Verse';
-    box.replaceChildren(a);
+    const {a, owners, type, total, available} = await details(w.id);
+    if (opened !== w.id) return;
+    const out = [];
+    if (available) { const p = make('p'); p.append(link('Available on Verse')); out.push(p); }
+    if (owners.length) {
+      const names = [...new Set(owners)];
+      out.push(make('p', `Collected by ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` and ${names.length - 8} more` : ''}${total > 1 ? ` (${owners.length} of ${total} editions)` : ''}`));
+    }
+    const text = plain(a.description || a.collection?.description || '');
+    out.push(...text.split(/\n\s*\n/).filter(Boolean).map(t => make('p', t)));
+    const c = a.cover || {}, dl = make('dl');
+    const rows = [
+      ['Format', c.mimeType?.split('/')[1].split('+')[0].toUpperCase() + (c.fileSize ? `, ${(c.fileSize / 1e6).toFixed(1)} MB` : '')],
+      ['Dimensions', c.width && c.height && `${c.width} × ${c.height} px`],
+      ['Storage', C.storage],
+      ['Token standard', type && (type.match(/ERC_(\d+)/) ? 'ERC-' + type.match(/ERC_(\d+)/)[1] : type.replace(/_/g, ' '))]];
+    for (const [k, v] of rows) if (v && !String(v).startsWith('undefined')) dl.append(make('dt', k), make('dd', v));
+    out.push(dl);
+    status.replaceWith(...out);
+  } catch {
+    status.replaceChildren('Details did not load. Close and try again, or ', link('open on Verse'), '.');
   }
 }
 function hide() {
-  $('#body').firstElementChild?.removeAttribute('verse-artwork-id');
-  $('#body').replaceChildren();
-  $('#veil').hidden = true;
+  if ($('#veil').hidden) return;
+  $('#veil').hidden = true; opened = null;
+  from?.focus({preventScroll: true});
 }
 $('#x').onclick = hide;
+$('#shade').onclick = hide;
 $('#veil').onclick = e => { if (e.target.id === 'veil') hide(); };
 addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
 addEventListener('gesturestart', e => e.preventDefault());
+
+// Borrow the typeface from index.html
+async function fonts() {
+  let doc, family = '';
+  try { if (parent !== window) { doc = parent.document; family = parent.getComputedStyle(doc.body).fontFamily; } } catch { doc = null; }
+  if (!doc) doc = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
+  doc.querySelectorAll('link[href*="font"]').forEach(l => document.head.append(document.importNode(l)));
+  const css = [...doc.querySelectorAll('style')].map(s => s.textContent).join('\n');
+  const faces = css.match(/@import[^;]+;|@font-face\s*{[^}]*}/g) || [];
+  document.head.append(make('style', faces.join('\n')));
+  family ||= css.match(/body[^{}]*{[^}]*?font-family\s*:\s*([^;}]+)/)?.[1]
+    || faces.join('').match(/font-family\s*:\s*([^;}]+)/)?.[1] || '';
+  if (family && !family.includes('var(')) document.body.style.setProperty('--font', C.font || family);
+}
 
 // Settings menu: cards.html?admin=1
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch { return ''; } }
@@ -182,11 +399,28 @@ function admin() {
   };
   const input = type => Object.assign(document.createElement(type === 'textarea' ? type : 'input'), type === 'textarea' ? {rows: 3} : {type});
 
-  for (const [key, name, help, min, max, st] of KNOBS) {
+  for (const knob of KNOBS) {
+    if (typeof knob === 'string') { panel.append(make('h3', knob)); continue; }
+    const [key, name, help, min, max, st] = knob;
     const el = Object.assign(input('range'), {min, max, step: st});
     const out = field(name, help, el, C[key]);
     out.textContent = C[key];
     el.oninput = () => { C[key] = out.textContent = Number(el.value); apply(); };
+  }
+  const select = (key, name, help, options) => {
+    const el = document.createElement('select');
+    el.append(...options.map(([value, text]) => make('option', text, {value})));
+    field(name, help, el, C[key]);
+    el.onchange = () => { C[key] = el.value; apply(); if (key === 'order') { build(); stage.scrollTop = 0; } };
+  };
+  select('fadeColor', 'Fade colour', 'Automatic follows the lights', [['auto','Automatic'],['#000','Black'],['#fff','White']]);
+  panel.append(make('h3', 'Content'));
+  select('order', 'Order', 'How visitors see the sheets', [['order','In order'],['shuffle','Shuffle']]);
+  for (const [key, name, help] of [['storage','Storage','Shown in the pop-up, e.g. where the files live. Empty hides the line'],
+      ['font','Font','Leave empty to follow index.html']]) {
+    const el = input('text');
+    field(name, help, el, C[key]);
+    el.onchange = () => { C[key] = el.value; apply(); };
   }
   const series = input('textarea');
   field('Extra series', 'Verse series links, one per line, for any the search misses. Save, then reload', series, C.series);
@@ -224,6 +458,7 @@ function admin() {
     if (r.ok) Object.assign(C, await r.json());
   } catch {}
   paint(); apply();
+  fonts().catch(() => {});
   if (params.has('admin')) admin();
   await load();
 })().catch(e => msg.textContent = 'Could not load: ' + e.message);
