@@ -1,0 +1,173 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Verse screen</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;color:#eee;font:13px/1.4 "Helvetica Neue",Arial,sans-serif;overflow:hidden}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px}
+#c{max-width:100%;max-height:100%;touch-action:none;cursor:pointer}
+#msg{position:fixed;left:16px;right:16px;top:45%;text-align:center;pointer-events:none}
+#open{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px))}
+#ui{position:fixed;right:0;top:0;bottom:0;width:min(320px,100%);overflow:auto;background:#111e;padding:calc(52px + env(safe-area-inset-top,0px)) 14px 40px;display:none}
+#ui.on{display:block}@media(max-width:600px){#ui{top:45%;width:100%;padding-top:10px}}
+button,input,select,textarea{font:inherit;color:#eee;background:#222;border:1px solid #444;border-radius:3px;padding:4px 8px}
+#open{z-index:2}summary{padding:10px 0;font-weight:600;cursor:pointer;border-top:1px solid #333}
+label{display:grid;grid-template-columns:1fr 1.2fr 46px;gap:8px;align-items:center;margin:6px 0}
+label>select,label>input[type=text],label>input[type=checkbox]{grid-column:2/4;justify-self:start;max-width:100%}
+input[type=range]{width:100%;padding:0}textarea{width:100%}output{text-align:right}
+.rnd{margin:-2px 0 10px;color:#999;display:flex;gap:6px;align-items:center}.rnd input[type=number]{width:72px}
+html.embed,html.embed body{background:transparent}.embed #open,.embed #ui,.embed #msg{display:none}.embed #wrap{padding:0}
+</style></head><body>
+<div id="wrap"><canvas id="c" aria-label="Artwork"></canvas></div><div id="msg"></div>
+<button id="open">Settings</button><div id="ui"></div>
+<script>
+const KEY='verseScreen1',BM=['multiply','screen','overlay','soft-light','hard-light','difference','color-dodge','color-burn','luminosity'];
+/* [key, label, default, min, max, step] | [key, label, default, options] | [key, label, default] ; 7th = random range */
+const G={
+'Loop':[['transitionMs','Dissolve ms',6000,500,20000,100,[4000,9000]],['holdMs','Pause ms',0,0,10000,100,[0,2500]],['order','Order','sequence',['sequence','shuffle'],0,0,1],['style','Style','blend',['blend','crossfade'],0,0,1],['blendMode','Blend mode','multiply',BM,0,0,1],['blendAmount','Blend amount',.7,0,1,.01,[.2,1]],['blendIntensity','Blend intensity',.5,0,1,.01],['ease','Soft start/end',true],['seed','Seed (0 = new)',0,0,99999,1]],
+'Hover':[['hover','Hover on',true],['hoverMode','Hover blend','random',['random',...BM]],['hoverMin','Strength min',.2,0,1,.01,[.05,.4]],['hoverMax','Strength max',1,0,1,.01,[.6,1]],['hoverEveryMs','Change every ms',240,40,1000,10,[100,220]],['hoverGlide','Glide',.28,.02,.9,.01,[.32,.52]],['hoverFloor','Floor',.42,0,1,.01,[.4,.8]],['hoverFadeMs','Fade out ms',450,50,3000,50,[350,550]],['hoverIdleMs','Idle ms',500,50,3000,50,[500,800]]],
+'Pointer reaction':[['base','Presence',.14,0,1,.01],['motion','Motion response',.95,0,2,.05],['speedRef','Full speed px/s',700,100,3000,50],['attackMs','Attack ms',60,10,1000,10],['pulseMs','Tap burst ms',700,50,3000,50],['boost','Speed boost',2.2,0,8,.1],['skipHold','Touch ends pause',true],['zoom','Press zoom',0,0,.05,.001]],
+'Lens':[['lens','Strength',0,0,1,.01],['lensSize','Size',.48,.1,1.5,.01],['lensFollowMs','Follow ms',120,10,1000,10],['lensFadeInMs','Fade in ms',700,50,4000,50],['lensFadeOutMs','Fade out ms',2500,50,6000,50]],
+'Tap and lock':[['clickAction','Tap does','select',['select','jump','nothing']],['wandTolerance','Color tolerance',40,1,200,1,[15,90]],['wandContiguous','Connected only',true,null,0,0,1],['selectionHoldMs','Lock lasts ms (0 = ever)',8000,0,30000,500,[3000,20000]],['releaseMs','Release ms',1500,0,8000,100,[1500,4000]],['clickToRelease','Tap unlocks',true],['flashMs','Flash ms while locked',0,0,3000,50],['selectionRes','Selection detail',640,160,1600,40],['tapSlop','Drag threshold px',10,1,40,1]],
+'Picture':[['fitMode','Fit','contain',['contain','cover']],['focusX','Focus x',.5,0,1,.01],['focusY','Focus y',.5,0,1,.01],['maxRes','Resolution',1600,600,3200,100],['fps','Max fps',45,15,60,1]]};
+const ALL=Object.values(G).flat(),DEF={artist:'demma-gucian',series:'',fitMode:'contain',random:true,rnd:{}};
+for(const [k,,d,a,,,r] of ALL){DEF[k]=d;if(r)DEF.rnd[k]={on:!['blendMode','blendAmount'].includes(k)||true,r}}
+let S=structuredClone(DEF);const load=o=>{S={...structuredClone(DEF),...o,rnd:{...structuredClone(DEF.rnd),...o.rnd}}};
+try{load(JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=s=>document.querySelector(s),cv=$('#c'),ctx=cv.getContext('2d'),mk=(w=cv.width,h=cv.height)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+const embed=new URLSearchParams(location.search).has('embed');if(embed)document.documentElement.classList.add('embed');
+let P={...S},R,seed,list=[],cache=new Map,A,B,C,held,fade,lensC,idx=0,nxt=0,prog=0,phase='idle',t0=0,epoch=0,mode='multiply',locked=false,heldAt=0,fadeAt=0;
+let last=performance.now(),drawn=0,energy=0,eff=0,amt=.5,target=.5,rolled=0,seen=-1e9,lensL=0,zoom=1;
+const act={speed:0,move:0,cover:0,pulse:0,x:.5,y:.5,lx:.5,ly:.5,px:0,py:0,t:0};let down=null;
+function rand(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function roll(keys){for(const k of keys){P[k]=S[k];const c=S.rnd[k];if(!S.random||!c||!c.on)continue;const f=ALL.find(x=>x[0]===k);
+ if(Array.isArray(f[3]))P[k]=f[3][R()*f[3].length|0];else if(typeof f[2]==='boolean')P[k]=R()<.5;else P[k]=c.r[0]+R()*(c.r[1]-c.r[0])}}
+const LOOP=['transitionMs','holdMs','order','style','blendMode','blendAmount','hoverMin','hoverMax','hoverEveryMs','hoverGlide','hoverFloor','hoverFadeMs','hoverIdleMs'];
+function img(i){if(!cache.has(i)){const get=cors=>new Promise((ok,no)=>{const m=new Image;if(cors)m.crossOrigin='anonymous';m.onload=()=>ok(m);m.onerror=no;m.src=list[i]});
+ cache.set(i,get(true).catch(()=>get(false)));if(cache.size>8)cache.delete(cache.keys().next().value)}return cache.get(i)}
+function fit(m){const c=mk(),x=c.getContext('2d'),k=Math[S.fitMode==='contain'?'min':'max'](cv.width/m.width,cv.height/m.height),w=m.width*k,h=m.height*k;x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.drawImage(m,(cv.width-w)*S.focusX,(cv.height-h)*S.focusY,w,h);return c}
+let works=null,worksFor='';
+async function loadWorks(){
+ const slug=(S.artist||'demma-gucian').trim().toLowerCase();
+ if(works&&worksFor===slug)return works;
+ $('#msg').textContent='Finding artist and collections on Verse…';
+ const queries=[slug,'demma guciàn'];
+ const foundCollections=new Map();let person=null;
+ for(const term of queries){
+  const data=await gql('query($q:String!){search(query:$q){artists{id name slug} collections{id name slug}}}',{q:term});
+  const result=data.search||{};
+  const artists=result.artists||[];
+  const match=artists.find(x=>(x.slug||'').toLowerCase()===slug)||artists.find(x=>(x.name||'').toLowerCase()==='demma guciàn');
+  if(match)person=match;
+  for(const c of result.collections||[])if(c?.id)foundCollections.set(c.id,c);
+ }
+ if(!person?.id){
+  const bySlug=await gql('query($s:String!){personsPage(request:{filter:{slugs:[$s]},first:5}){nodes{id name slug isArtist}}}',{s:slug});
+  person=(bySlug.personsPage?.nodes||[]).find(x=>x.isArtist)||bySlug.personsPage?.nodes?.[0];
+ }
+ if(!person?.id)throw Error(`Artist “${slug}” was not returned by Verse search. Check the artist slug in Settings.`);
+ if(!foundCollections.size)throw Error('Verse found the artist but returned no associated collections in search.');
+ $('#msg').textContent='Fetching artwork records from Verse…';
+ const out=new Map();
+ const collectionQuery=`query($id:ID!){collectionsPage(request:{filter:{ids:[$id]},first:1}){nodes{id name slug artworks{id title cover{${PIC}}}}}}`;
+ for(const c of foundCollections.values()){
+  const data=await gql(collectionQuery,{id:c.id});
+  const collection=(data.collectionsPage?.nodes||[])[0];
+  if(!collection)continue;
+  for(const art of collection.artworks||[]){
+   if(!art?.id||out.has(art.id))continue;
+   const asset=art.cover;
+   const template=asset&&(asset.baseUrlTemplate||asset.previewImageUrlTemplate);
+   if(!template)continue;
+   out.set(art.id,{url:template,filterText:[art.title,collection.name,collection.slug].filter(Boolean).join(' ').toLowerCase()});
+   if(out.size>=100)break;
+  }
+  if(out.size>=100)break;
+  await new Promise(z=>setTimeout(z,220));
+ }
+ if(!out.size)throw Error('Verse found the artist and collections, but none of their artworks had usable cover images.');
+ worksFor=slug;works=[...out.values()];
+ return works
+}
+const url=t=>t.replace('{{SIZE}}',S.maxRes<=980?'w980':S.maxRes<=1400?'w1400':'w2400').replace('{{FORMAT}}','jpeg');
+async function start(){const e=++epoch;cache.clear();phase='idle';R=rand(seed=S.seed||Math.random()*1e9|0);P={...S};$('#msg').textContent='loading…';
+ try{const q=S.series.trim().toLowerCase();list=(await loadWorks()).filter(w=>!q||w.filterText.includes(q)).map(w=>url(w.url))}catch(x){if(e===epoch)$('#msg').textContent='Could not load from Verse: '+x.message;return}
+ if(e!==epoch)return;
+ let m;for(idx=0;idx<list.length;idx++){try{m=await img(idx);break}catch(x){}if(e!==epoch)return}
+ if(e!==epoch)return;if(!m){$('#msg').textContent='No Verse artworks found. Check the series name in Settings.';return}
+ $('#msg').textContent=`Loaded ${list.length} artwork${list.length===1?'':'s'} from Verse.`;setTimeout(()=>{if(e===epoch&&phase==='hold')$('#msg').textContent=''},1800);const k=Math.min(1,S.maxRes/Math.max(m.width,m.height));cv.width=Math.round(m.width*k);cv.height=Math.round(m.height*k);
+ A=fit(m);B=C=null;held=mk();fade=mk();locked=false;fadeAt=0;ctx.drawImage(A,0,0);phase='hold';t0=performance.now()}
+async function advance(jump){const e=jump?++epoch:epoch,n=list.length;if(n<2){phase='hold';return}phase='loading';roll(LOOP);
+ nxt=(idx+1)%n;if(jump||P.order==='shuffle')do nxt=R()*n|0;while(nxt===idx);
+ let m;try{m=await img(nxt)}catch(x){idx=nxt;phase='hold';return}if(e!==epoch)return;
+ if(jump){A=fit(m);B=C=null;prog=0;idx=nxt;clear();ctx.drawImage(A,0,0);phase='hold';t0=performance.now();return}
+ B=fit(m);mode=P.blendMode;if(S.hover&&performance.now()-seen<P.hoverIdleMs)mode=S.hoverMode==='random'?BM[R()*5|0]:S.hoverMode;
+ C=mk();const c=C.getContext('2d');c.drawImage(A,0,0);c.globalCompositeOperation=mode;c.drawImage(B,0,0);prog=0;phase='dissolve'}
+function layer(src,a){ctx.globalAlpha=Math.max(0,Math.min(1,a));ctx.drawImage(src,0,0);ctx.globalAlpha=1}
+function draw(p){layer(A,1);if(B){layer(B,p);
+ if(P.style==='blend'&&C){const a=P.blendAmount+(amt-P.blendAmount)*eff,f=P.hoverFloor*eff,edge=Math.min(1,p/.08,(1-p)/.08);layer(C,a*(f+(1-f)*Math.sin(Math.PI*p))*edge*S.blendIntensity)}
+ const la=lensL*(.6+.4*eff)*S.lens;if(la>.01&&p>0&&p<1){if(!lensC||lensC.width!==cv.width||lensC.height!==cv.height)lensC=mk();const l=lensC.getContext('2d'),x=act.lx*cv.width,y=act.ly*cv.height,g=l.createRadialGradient(x,y,0,x,y,S.lensSize*Math.max(cv.width,cv.height));
+  g.addColorStop(0,'#000');g.addColorStop(.35,'#000d');g.addColorStop(.7,'#0005');g.addColorStop(1,'#0000');l.globalCompositeOperation='copy';l.drawImage(B,0,0);l.globalCompositeOperation='destination-in';l.fillStyle=g;l.fillRect(0,0,cv.width,cv.height);layer(lensC,la)}}
+ if(locked)layer(held,1);if(fadeAt){const a=1-(performance.now()-fadeAt)/(P.releaseMs||1);if(a>0)layer(fade,a);else fadeAt=0}}
+function clear(){if(held)held.getContext('2d').clearRect(0,0,held.width,held.height);locked=false}
+function release(src){roll(['releaseMs']);fade=mk();fade.getContext('2d').drawImage(src,0,0);fadeAt=performance.now()}
+/* flood fill on a small copy of src; returns a white mask of the picked pixels */
+function pick(src,u,v,test,joined){const k=S.selectionRes/Math.max(cv.width,cv.height),w=Math.max(1,cv.width*k|0),h=Math.max(1,cv.height*k|0),t=mk(w,h),c=t.getContext('2d',{willReadFrequently:true});
+ c.drawImage(src,0,0,w,h);let d;try{d=c.getImageData(0,0,w,h).data}catch(e){return}
+ const s=(Math.min(h-1,v*h|0)*w+Math.min(w-1,u*w|0)),ok=i=>test(d,i*4,s*4);if(!ok(s))return;const m=new Uint8Array(w*h);
+ if(joined){const q=[s];m[s]=1;while(q.length){const i=q.pop(),x=i%w;for(const j of[x?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<w*h&&!m[j]&&ok(j)){m[j]=1;q.push(j)}}}else for(let i=0;i<w*h;i++)if(ok(i))m[i]=1;
+ const out=c.createImageData(w,h);for(let i=0;i<w*h;i++){out.data.fill(255,i*4,i*4+3);out.data[i*4+3]=m[i]*255}c.putImageData(out,0,0);return t}
+function tap(u,v){act.pulse=1;if(!A||S.clickAction==='nothing')return;if(S.clickAction==='jump')return advance(true);roll(['wandTolerance','wandContiguous','selectionHoldMs']);
+ if(S.clickToRelease&&locked){const m=pick(held,u,v,(d,i)=>d[i+3]>20,true);if(m){const part=mk(),p=part.getContext('2d');p.drawImage(held,0,0);p.globalCompositeOperation='destination-in';p.drawImage(m,0,0,cv.width,cv.height);
+   release(part);const h=held.getContext('2d');h.globalCompositeOperation='destination-out';h.drawImage(m,0,0,cv.width,cv.height);h.globalCompositeOperation='source-over';return}}
+ const src=B&&prog>.5?B:A,m=pick(src,u,v,(d,i,s)=>(d[i]-d[s])**2+(d[i+1]-d[s+1])**2+(d[i+2]-d[s+2])**2<=P.wandTolerance**2,P.wandContiguous);if(!m)return;
+ const l=mk(),x=l.getContext('2d');x.drawImage(src,0,0);x.globalCompositeOperation='destination-in';x.drawImage(m,0,0,cv.width,cv.height);held.getContext('2d').drawImage(l,0,0);locked=true;heldAt=performance.now()}
+/* u,v are 0-1 across the picture, so a 3D screen can send its own hit coordinates */
+function pointer(u,v,kind){const now=performance.now(),r=cv.getBoundingClientRect(),x=u*(r.width||cv.width),y=v*(r.height||cv.height);
+ if(kind==='leave'){seen=-1e9;act.t=0;down=null;return}seen=now;act.x=u;act.y=v;
+ if(kind==='down')down={x,y,drag:false};if(down&&Math.hypot(x-down.x,y-down.y)>S.tapSlop)down.drag=true;
+ if(act.t&&kind==='move'){const d=Math.hypot(x-act.px,y-act.py);act.speed=Math.min(3000,Math.max(act.speed,d/Math.max(8,now-act.t)*1000));act.cover=Math.min(1,act.cover+d/Math.hypot(r.width||cv.width,r.height||cv.height))}
+ act.px=x;act.py=y;act.t=now;if(kind==='up'){if(down&&!down.drag)tap(u,v);down=null}}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(now-last,50);last=now;if(phase==='idle')return;const ease=ms=>1-Math.exp(-dt/ms);
+ if(locked&&P.selectionHoldMs&&now-heldAt>P.selectionHoldMs){release(held);clear()}
+ if(S.hover){const on=now-seen<P.hoverIdleMs;energy+=((on?1:0)-energy)*ease(on?S.attackMs:P.hoverFadeMs);
+  if(on&&now-rolled>P.hoverEveryMs/(1+act.move*2.2)){rolled=now;target=P.hoverMin+R()*(P.hoverMax-P.hoverMin)}
+  amt+=(target-amt)*Math.min(.9,P.hoverGlide+act.move*.25);lensL+=((on?1:0)-lensL)*ease(on?S.lensFadeInMs:S.lensFadeOutMs);
+  act.lx+=(act.x-act.lx)*ease(S.lensFollowMs);act.ly+=(act.y-act.ly)*ease(S.lensFollowMs);act.speed*=Math.exp(-dt/230);act.cover*=Math.exp(-dt/1100);
+  act.move+=(Math.min(1,act.speed/S.speedRef*.55+act.cover*.55)-act.move)*ease(65);act.pulse=Math.max(0,act.pulse-dt/S.pulseMs);
+  eff=Math.min(1,energy*S.base+act.move*S.motion+act.pulse)}else eff=lensL=0;
+ zoom+=((down?1+S.zoom:1)-zoom)*ease(90);cv.style.transform=`scale(${zoom})`;
+ if(phase==='dissolve'){prog+=dt/P.transitionMs*(1+S.boost*eff);if(prog>=1){A=B;B=C=null;idx=nxt;prog=0;phase='hold';t0=now;draw(0);return}}
+ else if(phase==='hold'&&(now-t0>=P.holdMs||(S.skipHold&&eff>.3)))advance();
+ if(now-drawn<1000/S.fps-2)return;drawn=now;let p=prog;
+ if(locked&&S.flashMs){const w=Math.min(.5,S.flashMs/P.transitionMs);p=p<1-w?0:(p-1+w)/w}else if(S.ease)p=p*p*(3-2*p);draw(p)}
+const at=(e,k)=>{const r=cv.getBoundingClientRect();pointer(Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)),k)};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);at(e,'down')};cv.onpointermove=e=>at(e,'move');cv.onpointerup=e=>{at(e,'up');if(e.pointerType!=='mouse')seen=-1e9};
+cv.onpointercancel=()=>pointer(0,0,'leave');cv.onpointerleave=()=>{if(!down)pointer(0,0,'leave')};
+cv.onwheel=e=>{seen=performance.now();act.speed=Math.min(3000,(Math.abs(e.deltaX)+Math.abs(e.deltaY))*12)};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&locked){release(held);clear()}});
+/* for room.html */
+window.artCanvas=cv;window.artPointer=pointer;
+addEventListener('storage',e=>{if(e.key===KEY){load(JSON.parse(e.newValue||'{}'));start()}});
+/* ---- settings panel ---- */
+const ui=$('#ui');function el(tag,props,...kids){const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
+function changed(k){save();P[k]=S[k];if(['maxRes','focusX','focusY','seed','artist','series','fitMode'].includes(k))start()}
+function control(k,label,d,a,b,step,r){let i,o=el('output');
+ if(Array.isArray(a)){i=el('select',{},...a.map(x=>el('option',{textContent:x})));i.value=S[k]}else if(typeof d==='boolean')i=el('input',{type:'checkbox',checked:S[k]});
+ else if(typeof d==='string')i=el('input',{type:'text',value:S[k]});else{i=el('input',{type:'range',min:a,max:b,step,value:S[k]});o.value=S[k]}
+ i[i.type==='range'?'oninput':'onchange']=()=>{S[k]=i.type==='checkbox'?i.checked:typeof d==='number'?+i.value:i.value;o.value=i.type==='range'?i.value:'';if(!['maxRes','focusX','focusY','seed'].includes(k))changed(k)};
+ if(['maxRes','focusX','focusY','seed'].includes(k))i.onchange=()=>changed(k);
+ const out=[el('label',{},label,i,...(i.type==='range'?[o]:[]))];
+ if(r){const c=S.rnd[k],box=el('input',{type:'checkbox',checked:c.on,onchange(){c.on=this.checked;changed(k)}}),row=el('div',{className:'rnd'},box,'random');
+  if(Array.isArray(r))c.r.forEach((v,j)=>row.append(el('input',{type:'number',step,value:v,ariaLabel:label+(j?' max':' min'),onchange(){c.r[j]=+this.value;changed(k)}})));out.push(row)}
+ return out}
+function build(){ui.textContent='';
+ const sec=(t,...kids)=>ui.append(el('details',{},el('summary',{textContent:t}),...kids));
+ sec('Artworks',...control('series','Only series named',''),'Leave empty to use all your Verse artworks.');
+ ui.append(...control('random','Randomness',true));
+ for(const [t,f] of Object.entries(G))sec(t,...f.flatMap(x=>control(...x)));
+ const box=el('textarea',{rows:4,ariaLabel:'Settings text'});
+ sec('Save and reset',el('button',{textContent:'Show settings text',onclick(){box.value=JSON.stringify(S)}}),' ',el('button',{textContent:'Apply text',onclick(){try{load(JSON.parse(box.value));save();build();start()}catch(e){box.value='That text is not valid settings.'}}}),' ',
+  el('button',{textContent:'Reset all',onclick(){load({});save();build();start()}}),box)}
+$('#open').onclick=()=>{const on=ui.classList.toggle('on');$('#open').textContent=on?'Close':'Settings'};
+build();start();requestAnimationFrame(frame);
+</script></body></html>
