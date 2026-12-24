@@ -1,11 +1,11 @@
 {
   "artist": "demmagucian",
   "series": "study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian",
-  "order": "order",
+  "order": "shuffle",
   "tilt": 0,
   "scatter": 0,
   "overlap": 0,
-  "shadow": 60,
+  "shadow": 45,
   "wind": 15,
   "reach": 100,
   "lift": 1,
