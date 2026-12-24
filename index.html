@@ -265,6 +265,7 @@
   #room3d { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 0; background: #000; pointer-events: auto; touch-action: none; }
   html.has3d .stage { pointer-events: none; }                 /* the empty stage layer used to sit on top of the room: now drag and pinch reach it (the item windows and the header and footer keep their own clicks) */
   html.item-open #room3d, html:not(.ready) #room3d { pointer-events: none; }   /* an open item, or the loading screen: the room is not touched */
+  html.item-open.art-live.ready #room3d { pointer-events: auto; }
   html.has3d .stage, html.has3d[data-theme="light"] .stage { background: transparent; }
   html.has3d #c { visibility: hidden; box-shadow: none; }
   /* The item window: opens over the room, edge to edge between the header and the footer, and dissolves in and out. Change the look here. */
@@ -345,7 +346,7 @@ const CONFIG = {
   },
   room: { dir: 'roomart/', file: 'roomart1.jpg' },   // the picture on the 3D screen (also sets the shape of the picture box)
   band: { side: 16, gap: 10 },         // room: keep this many px between the 3D screen and the page's header, footer and sides
-  v: 3,                                // change this number when you upload new images: Safari keeps old copies
+  v: 4,                                // change this number when you upload new images: Safari keeps old copies
   focus: [.5, .5],                     // which part stays visible if an image is not exactly the proportions of the page
   haloColor: '200, 190, 175',          // glow colour (R, G, B)
   haloStrength: .5,                    // glow strength, 0 to 1
@@ -412,7 +413,7 @@ function setBand() {   // the free area between the header and the footer: the r
 const roomFallback = () => { roomDone = true; };   // the room's graphics stopped: do not keep the loading screen waiting (the room reloads itself when the graphics come back)
 const roomWait = () => new Promise(r => { const t0 = Date.now(); (function w() { if (!HAS3D || roomDone || Date.now() - t0 > 12000) r(); else setTimeout(w, 100); })(); });
 addEventListener('message', e => { if (!room3d || e.source !== room3d.contentWindow) return; const m = e.data || {};
-  if (m.t === 'ready') { roomTime(0); sendBand(); toRoom({ t: 'interact', on: !currentSection }); } else if (m.t === 'done') roomDone = true; else if (m.t === 'failed') roomFallback(); else if (m.t === 'key' && m.key === 'Escape') showSection(null); });
+  if (m.t === 'ready') { roomTime(0); sendBand(); const art = currentSection === 'portraits'; toRoom({ t: 'interact', on: !currentSection || art }); toRoom({ t: 'live', on: art }); } else if (m.t === 'done') roomDone = true; else if (m.t === 'failed') roomFallback(); else if (m.t === 'key' && m.key === 'Escape') showSection(null); });
 const mkGroup = cls => { const g = document.createElement('div'); g.className = 'fgrp ' + cls; g.setAttribute('aria-hidden', 'true'); return g; };
 const skirtGroup = mkGroup('skirt-g'), reflGroup = mkGroup('refl-g');
 homeEl.insertBefore(skirtGroup, reflCanvas); homeEl.insertBefore(reflGroup, reflCanvas);
@@ -904,13 +905,15 @@ function initSection(k) {   // built once, the first time the item is opened
 function preloadSections() {   // once the site is up, Me and the Verse embed load quietly in the background, so they are ready when their item is opened
   initSection('me');
   const t0 = Date.now();
-  (function go() { if (document.getElementById('panel').clientHeight > 100 || Date.now() - t0 > 5000) initSection('portraits'); else setTimeout(go, 250); })();
+  if (ROOM !== 'live') (function go() { if (document.getElementById('panel').clientHeight > 100 || Date.now() - t0 > 5000) initSection('portraits'); else setTimeout(go, 250); })();
 }
 function showSection(section) {   // the picture, room and reflection never change: only the content dissolves in and out
   currentSection = section;
-  document.documentElement.classList.toggle('item-open', !!section); toRoom({ t: 'interact', on: !section });   // the room can be turned and zoomed on the home view only; opening an item sends it gently back home
-  if (section) initSection(section);
-  for (const k in secEls) { const on = k === section && secLoaded[k] !== false; secEls[k].classList.toggle('on', on); secEls[k].inert = !on; }
+  document.documentElement.classList.toggle('item-open', !!section); const art = section === 'portraits' && ROOM === 'live';   // Artworks: the room stays and its screen plays the animation
+  document.documentElement.classList.toggle('art-live', art);
+  toRoom({ t: 'interact', on: !section || art }); toRoom({ t: 'live', on: art });   // the room can be turned and zoomed on the home view only; opening an item sends it gently back home
+  if (section && !art) initSection(section);
+  for (const k in secEls) { const on = k === section && !art && secLoaded[k] !== false; secEls[k].classList.toggle('on', on); secEls[k].inert = !on; }
   document.querySelectorAll('.main-nav a').forEach(a => {
     if (a.dataset.section === section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
