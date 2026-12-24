@@ -96,7 +96,7 @@ async function advance(jump){const e=jump?++epoch:epoch,n=list.length;if(n<2){ph
  B=fit(m);mode=P.blendMode;if(S.hover&&performance.now()-seen<P.hoverIdleMs)mode=S.hoverMode==='random'?BM[R()*5|0]:S.hoverMode;
  C=mk();const c=C.getContext('2d');c.drawImage(A,0,0);c.globalCompositeOperation=mode;c.drawImage(B,0,0);prog=0;phase='dissolve'}
 function layer(src,a){ctx.globalAlpha=Math.max(0,Math.min(1,a));ctx.drawImage(src,0,0);ctx.globalAlpha=1}
-function draw(p){layer(A,1);if(B){layer(B,p);
+function draw(p){window.artFrame=(window.artFrame||0)+1;layer(A,1);if(B){layer(B,p);
  if(P.style==='blend'&&C){const a=P.blendAmount+(amt-P.blendAmount)*eff,f=P.hoverFloor*eff,edge=Math.min(1,p/.08,(1-p)/.08);layer(C,a*(f+(1-f)*Math.sin(Math.PI*p))*edge*S.blendIntensity)}
  const la=lensL*(.6+.4*eff)*S.lens;if(la>.01&&p>0&&p<1){if(!lensC||lensC.width!==cv.width||lensC.height!==cv.height)lensC=mk();const l=lensC.getContext('2d'),x=act.lx*cv.width,y=act.ly*cv.height,g=l.createRadialGradient(x,y,0,x,y,S.lensSize*Math.max(cv.width,cv.height));
   g.addColorStop(0,'#000');g.addColorStop(.35,'#000d');g.addColorStop(.7,'#0005');g.addColorStop(1,'#0000');l.globalCompositeOperation='copy';l.drawImage(B,0,0);l.globalCompositeOperation='destination-in';l.fillStyle=g;l.fillRect(0,0,cv.width,cv.height);layer(lensC,la)}}
@@ -120,7 +120,7 @@ function pointer(u,v,kind){const now=performance.now(),r=cv.getBoundingClientRec
  if(kind==='down')down={x,y,drag:false};if(down&&Math.hypot(x-down.x,y-down.y)>S.tapSlop)down.drag=true;
  if(act.t&&kind==='move'){const d=Math.hypot(x-act.px,y-act.py);act.speed=Math.min(3000,Math.max(act.speed,d/Math.max(8,now-act.t)*1000));act.cover=Math.min(1,act.cover+d/Math.hypot(r.width||cv.width,r.height||cv.height))}
  act.px=x;act.py=y;act.t=now;if(kind==='up'){if(down&&!down.drag)tap(u,v);down=null}}
-function frame(now){requestAnimationFrame(frame);const dt=Math.min(now-last,50);last=now;if(phase==='idle')return;const ease=ms=>1-Math.exp(-dt/ms);
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(now-last,50);last=now;if(phase==='idle'||window.artPaused)return;const ease=ms=>1-Math.exp(-dt/ms);
  if(locked&&P.selectionHoldMs&&now-heldAt>P.selectionHoldMs){release(held);clear()}
  if(S.hover){const on=now-seen<P.hoverIdleMs;energy+=((on?1:0)-energy)*ease(on?S.attackMs:P.hoverFadeMs);
   if(on&&now-rolled>P.hoverEveryMs/(1+act.move*2.2)){rolled=now;target=P.hoverMin+R()*(P.hoverMax-P.hoverMin)}
@@ -139,7 +139,7 @@ cv.onpointercancel=()=>pointer(0,0,'leave');cv.onpointerleave=()=>{if(!down)poin
 cv.onwheel=e=>{seen=performance.now();act.speed=Math.min(3000,(Math.abs(e.deltaX)+Math.abs(e.deltaY))*12)};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&locked){release(held);clear()}});
 /* for room.html */
-window.artCanvas=cv;window.artPointer=pointer;
+window.artCanvas=cv;window.artPaused=embed;window.artPointer=pointer;
 addEventListener('storage',e=>{if(e.key===KEY){load(JSON.parse(e.newValue||'{}'));start()}});
 /* ---- settings panel ---- */
 const ui=$('#ui');function el(tag,props,...kids){const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
