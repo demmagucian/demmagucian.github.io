@@ -812,7 +812,7 @@ let verseEmb = null, verseSync = null;
 const VERSE_MEDIA = 'img, video, canvas, image, iframe';
 const VERSE_MEDIA_BACK = `${VERSE_MEDIA} { filter: hue-rotate(180deg) invert(1) !important; }`, VERSE_MEDIA_OFF = `${VERSE_MEDIA} { filter: none !important; }`;
 let cardsFrame = null;
-function cardsTone() { return ((CONFIG.reverseOnPicture && !HAS3D) ? !isLight : isLight) ? 'light' : 'dark'; }   // same tone rule as the other items
+function cardsTone() { return isLight ? 'light' : 'dark'; }   // card backs follow the lights
 function toCards() { if (cardsFrame && cardsFrame.contentWindow) cardsFrame.contentWindow.postMessage({ theme: cardsTone() }, location.origin); }
 function styleVerse() {   // Verse is dark by default. It is turned light when the mode needs it
   toCards();
@@ -1142,6 +1142,29 @@ async function boot() {
   reveal();
 }
 boot();
+</script>
+<style>
+  /* ===== Artworks: the card grid takes the whole page ===== */
+  html.cards-on .panel { position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; transform: none !important; -webkit-mask: none !important; mask: none !important; border-radius: 0 !important; box-shadow: none !important; -webkit-box-reflect: none !important; background: #000; }
+  html.cards-on .sec[data-sec="portraits"] { background: #000; }
+  html.cards-on .site-header, html.cards-on .site-footer { pointer-events: none; }
+  html.cards-on .site-header a, html.cards-on .site-header button, html.cards-on .site-footer a, html.cards-on .site-footer button { pointer-events: auto; }
+  /* Doubled lettering: front colour on top, its inverse a few pixels behind */
+  html.cards-on { --dbl: 2px; --top: #fff; --under: #000; }
+  html.cards-on[data-theme="light"] { --top: #000; --under: #fff; }
+  html.cards-on .site-name, html.cards-on .main-nav a { color: var(--top) !important; text-shadow: var(--dbl) var(--dbl) 0 var(--under) !important; }
+  html.cards-on .menu-btn, html.cards-on .theme-btn, html.cards-on .social-links a { color: var(--top) !important; filter: drop-shadow(var(--dbl) var(--dbl) 0 var(--under)) !important; }
+  html.cards-on .menu-btn .pulse { filter: none; }
+</style>
+<script>
+(function () {
+  const sec = document.querySelector('.sec[data-sec="portraits"]'), root = document.documentElement; let t;
+  new MutationObserver(() => {
+    clearTimeout(t);
+    if (sec.classList.contains('on')) root.classList.add('cards-on');
+    else t = setTimeout(() => root.classList.remove('cards-on'), document.querySelector('.sec.on') ? 0 : 900);
+  }).observe(sec, { attributes: true, attributeFilter: ['class'] });
+})();
 </script>
 </body>
 </html>
