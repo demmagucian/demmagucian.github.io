@@ -8,27 +8,22 @@
   *{box-sizing:border-box;touch-action:pan-y}
   html,body{margin:0;height:100%;overflow:hidden}
   body{color:var(--fg);font:14px/1.5 var(--font,Georgia,serif);background:radial-gradient(120% 80% at 50% 30%,var(--a),var(--b))}
-  #stage{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:contain;padding:calc(var(--gap) + 24px) calc(var(--gap) + 10px)}
-  #grid{display:grid;justify-content:center;align-items:center;gap:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,var(--max)))}
-  .item{position:relative;padding:0;border:0;background:none;cursor:pointer;will-change:transform;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}
-  .item i{position:absolute;inset:0;background:#000;opacity:var(--sh);box-shadow:0 0 10px 3px #000;transform:translate(2px,4px)}
-  .item img{position:relative;display:block;width:100%;height:100%;object-fit:cover}
-  .item::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.13),transparent 35%,transparent 70%,rgba(0,0,0,.14));box-shadow:inset 0 1px rgba(255,255,255,.35),inset 0 -1px rgba(0,0,0,.3)}
-  .item:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
-  button{font:inherit;cursor:pointer}
-  #veil{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:14px}
-  #shade{position:absolute;inset:0;background:var(--shade);opacity:var(--fade)}
-  #pop{position:relative;display:flex;width:min(1100px,100%);height:min(760px,100%);background:var(--sheet);color:var(--fg);box-shadow:0 2px 6px rgba(0,0,0,.3),0 24px 60px rgba(0,0,0,.35)}
-  #big{flex:1.5;min-width:0;min-height:0;object-fit:contain;width:100%;padding:20px}
-  #info{flex:1;min-width:0;overflow:auto;padding:52px 24px 24px;overflow-wrap:anywhere}
-  #info h2{font:inherit;font-size:20px;line-height:1.3;margin:0 0 14px}
-  #info a{color:inherit;text-underline-offset:3px}
-  #info p{margin:0 0 12px}
-  #info dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:22px 0 0;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--fg) 25%,transparent)}
-  #info dt{opacity:.6}#info dd{margin:0}
-  #x{position:absolute;top:10px;right:10px;z-index:1;width:34px;height:34px;border:0;background:none;color:inherit;font-size:18px}
-  @media (orientation:portrait){#pop{flex-direction:column;height:100%}#big{flex:none;height:52%;padding:52px 16px 8px}#info{padding:12px 20px 24px}}
-  #msg{position:absolute;left:16px;top:8px;pointer-events:none}
+  body{background:#000!important}
+  #stage{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:contain;padding:var(--gap)}
+  #grid{display:grid;align-items:center;gap:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
+  .item{position:relative;cursor:pointer;will-change:transform;transform-style:preserve-3d;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+  .item i{position:absolute;inset:0;background:#000;opacity:var(--sh);box-shadow:0 0 10px 3px #000;transform:translateZ(-2px)}
+  .flip,.face{position:absolute;inset:0}
+  .flip{transform-style:preserve-3d}
+  .face{overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+  .face img{display:block;width:100%;height:100%;object-fit:cover}
+  .front::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 var(--edge) var(--ink),inset 0 0 var(--gsize) color-mix(in srgb,var(--glow) var(--ga),transparent)}
+  .back{transform:rotateY(180deg);background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 var(--edge) var(--ink);pointer-events:none}
+  .text{position:absolute;left:var(--tx);top:var(--ty);width:var(--tw);transform:translate(calc(var(--tx) * -1),calc(var(--ty) * -1));padding:6px;font-size:var(--ts);line-height:1.35;text-align:var(--align);overflow-wrap:anywhere}
+  .text p+p{margin-top:.8em}.text p{margin-block:0}.text p+p{margin-top:.8em}.text a{color:inherit;text-underline-offset:3px}
+  .open .front{pointer-events:none}.open .back{pointer-events:auto}
+  .item:focus-visible{outline:2px solid #fff;outline-offset:3px}
+  #msg{position:absolute;left:16px;top:8px;pointer-events:none;color:#fff}
   #gear,#panel{position:absolute;z-index:30;background:#151515;color:#eee;border:1px solid #555}
   #gear{left:14px;bottom:14px;width:42px;height:42px;border-radius:50%;font-size:20px}
   #panel{right:8px;top:56px;bottom:8px;width:min(300px,80%);overflow:auto;padding:14px;border-radius:12px}
@@ -42,20 +37,19 @@
 <body>
 <div id="stage"><div id="grid"></div></div>
 <div id="msg">loading…</div>
-<div id="veil" hidden><div id="shade"></div><div id="pop" role="dialog" aria-modal="true" aria-label="Artwork"><button id="x" aria-label="Close">✕</button><img id="big" alt=""><div id="info"></div></div></div>
 <button id="gear" hidden>⚙</button>
 <div id="panel" hidden></div>
 <script>
 const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
-  fade: 80, fadeColor: 'auto', storage: '', font: '', colsH: 6, colsV: 3, maxSize: 260, gap: 14,
+  back: 5, flipTime: 900, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
+  textSize: 12, textX: 50, textY: 50, textW: 90, align: 'center', font: '', colsH: 6, colsV: 3, maxSize: 260, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505'};
 const KNOBS = [ // [key, name, help, min, max, step]
   'Grid',
   ['colsH','Columns, horizontal','Images per row on a wide screen',1,20,1],
   ['colsV','Columns, vertical','Images per row on a tall screen',1,10,1],
-  ['maxSize','Image size','Largest width of an image',40,700,5],
   ['gap','Framing','Distance between images',0,80,1],
   'Paper',
   ['tilt','Tilt','Largest resting rotation, degrees',0,15,.5],
@@ -69,8 +63,17 @@ const KNOBS = [ // [key, name, help, min, max, step]
   ['settle','Settle','Higher stops sooner',5,100,1],
   ['flutter','Scroll flutter','Movement while scrolling',0,100,1],
   ['press','Click push','Dip when clicked',0,100,1],
-  'Pop-up',
-  ['fade','Fade','How much the grid fades behind, %',0,100,1]];
+  'Cards',
+  ['back','Turn back','Seconds before a card returns to its image, 0 keeps it open',0,30,1],
+  ['flipTime','Turn speed','Duration of the turn, ms',300,2000,50],
+  ['edge','Edge','Line around each card, px',0,8,.5],
+  ['glow','Glow size','Inner glow on the artworks, px',0,100,1],
+  ['glowA','Glow strength','%',0,100,1],
+  'Text on the back',
+  ['textSize','Size','px',7,32,.5],
+  ['textX','Horizontal','0 left, 50 centre, 100 right',0,100,1],
+  ['textY','Vertical','0 top, 50 centre, 100 bottom',0,100,1],
+  ['textW','Width','Width of the text block, %',40,100,1]];
 const $ = s => document.querySelector(s);
 const msg = $('#msg');
 const params = new URLSearchParams(location.search);
@@ -90,9 +93,9 @@ addEventListener('message', e => { if (e.origin === location.origin && e.data?.t
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let works = [];
 
-let turn = Promise.resolve(); // Verse allows 5 requests a second
+let queue = Promise.resolve(); // Verse allows 5 requests a second
 async function gql(query, variables, tries = 3) {
-  const slot = turn; turn = slot.then(() => wait(250)); await slot;
+  const slot = queue; queue = slot.then(() => wait(250)); await slot;
   const res = await fetch('https://api.verse.works/query', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query, variables})});
   if (res.status === 429 && tries) {
@@ -142,7 +145,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v10 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v12 · ${works.length} works, ${ids.size} series` : '';
   build();
   if (parent !== window) parent.postMessage('cards-ready', location.origin);
 }
@@ -156,11 +159,14 @@ let sheets = [], moving = new Set(), frame = 0, last = 0;
 function apply() {
   const root = document.documentElement.style;
   root.setProperty('--cols', innerWidth > innerHeight ? C.colsH : C.colsV);
-  root.setProperty('--max', C.maxSize + 'px');
   root.setProperty('--gap', C.gap + 'px');
   root.setProperty('--sh', C.shadow / 100);
-  root.setProperty('--fade', C.fade / 100);
-  root.setProperty('--shade', C.fadeColor === 'auto' ? (isDark ? '#000' : '#fff') : C.fadeColor);
+  const set = (k, v) => root.setProperty(k, v);
+  set('--card', isDark ? '#000' : '#fff'); set('--ink', isDark ? '#fff' : '#000');
+  set('--edge', C.edge + 'px'); set('--gsize', C.glow + 'px'); set('--ga', C.glowA + '%');
+  set('--glow', C.glowColor === 'auto' ? (isDark ? '#fff' : '#000') : C.glowColor);
+  set('--ts', C.textSize + 'px'); set('--tx', C.textX + '%'); set('--ty', C.textY + '%');
+  set('--tw', C.textW + '%'); set('--align', C.align);
   if (C.font) document.body.style.setProperty('--font', C.font);
   sheets.forEach(draw);
   measure();
@@ -204,7 +210,7 @@ function tick(now) {
   frame = moving.size ? requestAnimationFrame(tick) : 0;
 }
 function gust(x, y, vx, vy) {
-  if (still.matches || !$('#veil').hidden) return;
+  if (still.matches) return;
   const box = grid.getBoundingClientRect(), gx = x - box.left, gy = y - box.top, k = C.wind / 40;
   const clip = v => Math.max(-40, Math.min(40, v)) * k;
   vx = clip(vx); vy = clip(vy);
@@ -250,21 +256,23 @@ function build() {
     const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]];
   }
   moving.clear();
+  sheets.forEach(s => clearTimeout(s.timer));
   sheets = list.map(w => {
-    const el = document.createElement('button'), shade = document.createElement('i'), img = new Image();
+    const el = make('div', '', {className: 'item', tabIndex: 0}), shade = make('i');
+    const flip = make('div', '', {className: 'flip'}), front = make('div', '', {className: 'face front'});
+    const back = make('div', '', {className: 'face back'}), text = make('div', '', {className: 'text'}), img = new Image();
     const rnd = seeded(String(w.id));
-    el.className = 'item'; el.style.aspectRatio = w.cover.aspectRatio || .8;
-    el.style.zIndex = 1 + Math.floor((rnd() + 1) * 4);
+    el.setAttribute('role', 'button'); el.setAttribute('aria-label', w.title || 'Artwork');
+    el.style.aspectRatio = w.cover.aspectRatio || .8;
+    const z = 1 + Math.floor((rnd() + 1) * 4); el.style.zIndex = z;
     img.alt = w.title || ''; img.loading = 'lazy'; img.draggable = false; img.src = src(w, 'w640');
-    el.append(shade, img);
-    const s = {el, shade, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
+    front.append(img); back.append(text); flip.append(front, back); el.append(shade, flip);
+    const s = {el, shade, flip, text, w, z, open: false, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
     const raise = on => { if (still.matches) return; s.up = on ? C.lift : 0; wake(s); };
     el.onpointerenter = () => raise(true);
     el.onpointerleave = el.onpointercancel = () => raise(false);
-    el.onclick = () => {
-      if (!still.matches) { s.v[3] -= C.press * 4; s.v[0] += C.press * 2; wake(s); }
-      setTimeout(() => show(w, el), still.matches ? 0 : 140);
-    };
+    el.onclick = e => { if (!e.target.closest('a')) turn(s, !s.open); };
+    el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); turn(s, !s.open); } };
     return s;
   });
   grid.replaceChildren(...sheets.map(s => s.el));
@@ -272,31 +280,47 @@ function build() {
   measure();
 }
 
-// Pop-up
-const cache = new Map();
-let artist, opened = null, from = null;
-const make = (tag, text, props) => Object.assign(document.createElement(tag), {textContent: text || ''}, props);
+// A sheet of paper turning: it lifts, leans and skews, overshoots a little and settles
+function turn(s, open) {
+  clearTimeout(s.timer);
+  s.open = open;
+  s.el.classList.toggle('open', open);
+  s.el.style.zIndex = 30;
+  const end = open ? 180 : 0, ms = still.matches ? 0 : C.flipTime, way = open ? 1 : -1;
+  const from = getComputedStyle(s.flip).transform;
+  s.flip.getAnimations().forEach(a => a.cancel());
+  s.flip.style.transform = `rotateY(${end}deg)`;
+  const at = (deg, z, lean, skew) => `translateZ(${z}px) rotateX(${lean}deg) rotateY(${deg}deg) skewY(${skew}deg)`;
+  const anim = s.flip.animate([
+    {transform: from === 'none' ? at(open ? 0 : 180, 0, 0, 0) : from, offset: 0},
+    {transform: at(90 - 40 * way, 45, 7, -4 * way), offset: .32},
+    {transform: at(90 + 35 * way, 55, 4, 3 * way), offset: .62},
+    {transform: at(end + 9 * way, 10, -2, -1 * way), offset: .84},
+    {transform: at(end, 0, 0, 0), offset: 1}], {duration: ms, easing: 'cubic-bezier(.4,.05,.3,1)'});
+  s.shade.animate([{scale: '1'}, {scale: '.25 1'}, {scale: '1'}], {duration: ms, easing: 'ease-in-out'});
+  anim.onfinish = () => { if (!s.open) s.el.style.zIndex = s.z; };
+  if (open) fill(s);
+}
 
+// What the back says: title, then the owner or a link to buy
+const cache = new Map();
+let artist;
 function details(id) {
   if (!cache.has(id)) cache.set(id, (async () => {
     artist ??= gql(`query($n: String!) { userByUsername(username: $n) { id linkedWallets { address } } }`,
       {n: C.artist}).then(d => d.userByUsername).catch(() => null);
     const me = await artist;
     const d = await gql(`query($a: [ID!]) {
-      artworksPage(request: {filter: {ids: $a}, first: 1}) { nodes { description
-        primaryMarketListing { startsAt endsAt endedAt } floorListing { id }
-        collection { description contract { contractType } }
-        cover { ... on ImageAsset { mimeType width height fileSize }
-          ... on VideoAsset { mimeType width height fileSize } ... on SVGAsset { mimeType fileSize } } } }
-      assetsPage(filter: {artworkIds: $a, assetType: EDITION}, first: 100) { totalCount
-        nodes { asset { ... on Edition { status contractInfo { contractType }
-          owner { ... on UserEditionOwner { owner { id username linkedWallets { address network } } }
-            ... on BlockchainAddressEditionOwner { blockchainAddress { address } } } } } } } }`, {a: [id]});
+      artworksPage(request: {filter: {ids: $a}, first: 1}) { nodes { floorListing { id } primaryMarketListing { startsAt endsAt endedAt } } }
+      assetsPage(filter: {artworkIds: $a, assetType: EDITION}, first: 100) { nodes { asset { ... on Edition {
+        status tokenId contractInfo { chain contractAddress }
+        owner { ... on UserEditionOwner { owner { id username linkedWallets { address network } } }
+          ... on BlockchainAddressEditionOwner { blockchainAddress { address ensName } } } } } } } }`, {a: [id]});
     const a = d.artworksPage.nodes[0] || {};
     const editions = d.assetsPage.nodes.map(n => n.asset).filter(e => e?.owner);
     const mine = new Set((me?.linkedWallets || []).map(w => w.address.toLowerCase()));
     const short = x => x.slice(0, 5) + 'xxx' + x.slice(-4);
-    const owners = [];
+    const owners = new Set();
     for (const e of editions) {
       if (e.status === 'NOT_MINTED' || e.status === 'BURNED') continue;
       const u = e.owner.owner, wallet = e.owner.blockchainAddress?.address;
@@ -304,72 +328,34 @@ function details(id) {
         if (u.id === me?.id || u.username === C.artist) continue;
         const w = u.linkedWallets?.find(x => x.network === 'Ethereum');
         const name = u.username || (w && short(w.address));
-        if (name) owners.push(name);
-      } else if (wallet && !mine.has(wallet.toLowerCase())) owners.push(short(wallet));
+        if (name) owners.add(name);
+      } else if (wallet && !mine.has(wallet.toLowerCase())) owners.add(short(wallet));
     }
     const p = a.primaryMarketListing, now = Date.now();
     const primary = p && !p.endedAt && Date.parse(p.startsAt) <= now && Date.parse(p.endsAt) > now;
-    const type = editions.find(e => e.contractInfo)?.contractInfo.contractType || a.collection?.contract?.contractType;
-    return {a, owners, type, total: d.assetsPage.totalCount, available: Boolean(primary || a.floorListing)};
+    const e = editions.length === 1 && editions[0];
+    const url = e && e.tokenId && e.contractInfo?.chain === 'ETHEREUM'
+      ? `https://verse.works/items/ethereum/${e.contractInfo.contractAddress}/${e.tokenId}`
+      : 'https://verse.works/artworks/' + id;
+    return {owners: [...owners], available: Boolean(primary || a.floorListing), url};
   })().catch(e => { cache.delete(id); throw e; }));
   return cache.get(id);
 }
+const make = (tag, text, props) => Object.assign(document.createElement(tag), {textContent: text || ''}, props);
 
-// Verse descriptions are Markdown: keep paragraphs and link text, never raw HTML
-const plain = md => md.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-  .replace(/^#+\s*/gm, '').replace(/(\*\*|__|\*|`)/g, '').replace(/<[^>]+>/g, '').trim();
-
-async function show(w, el) {
-  if (!$('#veil').hidden) return;
-  opened = w.id; from = el;
-  const big = $('#big'), info = $('#info');
-  const link = text => make('a', text, {href: 'https://verse.works/artworks/' + w.id, target: '_blank', rel: 'noopener'});
-  big.src = src(w, 'w640'); big.alt = w.title || '';
-  const hi = new Image(); hi.onload = () => { if (opened === w.id) big.src = hi.src; }; hi.src = src(w, 'w1280');
-  const status = make('p', 'loading…');
-  info.replaceChildren(make('h2', w.title || 'Untitled'), status);
-  info.scrollTop = 0;
-  apply();
-  $('#veil').hidden = false;
-  $('#x').focus({preventScroll: true});
-  if (!still.matches) {
-    const a = el.getBoundingClientRect(), b = $('#pop').getBoundingClientRect();
-    $('#pop').animate([{transform: `translate(${a.x + a.width / 2 - b.x - b.width / 2}px,${a.y + a.height / 2 - b.y - b.height / 2}px) scale(${a.width / b.width}) rotate(-3deg)`, opacity: 0}, {transform: 'none', opacity: 1}], {duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)'});
-    $('#shade').animate([{opacity: 0}, {opacity: C.fade / 100}], 380);
-  }
+async function fill(s) {
+  const line = make('p', '…');
+  s.text.replaceChildren(make('p', s.w.title || 'Untitled'), line);
   try {
-    const {a, owners, type, total, available} = await details(w.id);
-    if (opened !== w.id) return;
-    const out = [];
-    if (available) { const p = make('p'); p.append(link('Available on Verse')); out.push(p); }
-    if (owners.length) {
-      const names = [...new Set(owners)];
-      out.push(make('p', `Collected by ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` and ${names.length - 8} more` : ''}${total > 1 ? ` (${owners.length} of ${total} editions)` : ''}`));
-    }
-    const text = plain(a.description || a.collection?.description || '');
-    out.push(...text.split(/\n\s*\n/).filter(Boolean).map(t => make('p', t)));
-    const c = a.cover || {}, dl = make('dl');
-    const rows = [
-      ['Format', c.mimeType?.split('/')[1].split('+')[0].toUpperCase() + (c.fileSize ? `, ${(c.fileSize / 1e6).toFixed(1)} MB` : '')],
-      ['Dimensions', c.width && c.height && `${c.width} × ${c.height} px`],
-      ['Storage', C.storage],
-      ['Token standard', type && (type.match(/ERC_(\d+)/) ? 'ERC-' + type.match(/ERC_(\d+)/)[1] : type.replace(/_/g, ' '))]];
-    for (const [k, v] of rows) if (v && !String(v).startsWith('undefined')) dl.append(make('dt', k), make('dd', v));
-    out.push(dl);
-    status.replaceWith(...out);
-  } catch {
-    status.replaceChildren('Details did not load. Close and try again, or ', link('open on Verse'), '.');
-  }
+    const {owners, available, url} = await details(s.w.id);
+    if (owners.length) line.textContent = 'owned by ' + owners.slice(0, 3).join(', ') + (owners.length > 3 ? ` +${owners.length - 3}` : '');
+    else if (available) line.replaceChildren(make('a', 'available on Verse', {href: url, target: '_blank', rel: 'noopener'}));
+    else line.remove();
+  } catch { line.textContent = 'could not reach Verse'; }
+  // the countdown starts once there is something to read
+  clearTimeout(s.timer);
+  if (s.open && C.back) s.timer = setTimeout(() => turn(s, false), C.back * 1000);
 }
-function hide() {
-  if ($('#veil').hidden) return;
-  $('#veil').hidden = true; opened = null;
-  from?.focus({preventScroll: true});
-}
-$('#x').onclick = hide;
-$('#shade').onclick = hide;
-$('#veil').onclick = e => { if (e.target.id === 'veil') hide(); };
-addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
 addEventListener('gesturestart', e => e.preventDefault());
 
 // Borrow the typeface from index.html
@@ -413,11 +399,11 @@ function admin() {
     field(name, help, el, C[key]);
     el.onchange = () => { C[key] = el.value; apply(); if (key === 'order') { build(); stage.scrollTop = 0; } };
   };
-  select('fadeColor', 'Fade colour', 'Automatic follows the lights', [['auto','Automatic'],['#000','Black'],['#fff','White']]);
+  select('align', 'Alignment', 'Text on the back', [['left','Left'],['center','Centre'],['right','Right']]);
+  select('glowColor', 'Glow colour', 'Automatic follows the lights', [['auto','Automatic'],['#000','Black'],['#fff','White']]);
   panel.append(make('h3', 'Content'));
   select('order', 'Order', 'How visitors see the sheets', [['order','In order'],['shuffle','Shuffle']]);
-  for (const [key, name, help] of [['storage','Storage','Shown in the pop-up, e.g. where the files live. Empty hides the line'],
-      ['font','Font','Leave empty to follow index.html']]) {
+  for (const [key, name, help] of [['font','Font','Leave empty to follow index.html']]) {
     const el = input('text');
     field(name, help, el, C[key]);
     el.onchange = () => { C[key] = el.value; apply(); };
