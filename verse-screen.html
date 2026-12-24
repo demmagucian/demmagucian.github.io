@@ -46,48 +46,41 @@ function img(i){if(!cache.has(i)){const get=cors=>new Promise((ok,no)=>{const m=
  cache.set(i,get(true).catch(()=>get(false)));if(cache.size>8)cache.delete(cache.keys().next().value)}return cache.get(i)}
 function fit(m){const c=mk(),x=c.getContext('2d'),k=Math[S.fitMode==='contain'?'min':'max'](cv.width/m.width,cv.height/m.height),w=m.width*k,h=m.height*k;x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.drawImage(m,(cv.width-w)*S.focusX,(cv.height-h)*S.focusY,w,h);return c}
 let works=null,worksFor='';
-async function loadWorks(){
- const slug=(S.artist||'demma-gucian').trim().toLowerCase();
- if(works&&worksFor===slug)return works;
- $('#msg').textContent='Finding artist and collections on Verse…';
- const queries=[slug,'demma guciàn'];
- const foundCollections=new Map();let person=null;
- for(const term of queries){
-  const data=await gql('query($q:String!){search(query:$q){artists{id name slug} collections{id name slug}}}',{q:term});
-  const result=data.search||{};
-  const artists=result.artists||[];
-  const match=artists.find(x=>(x.slug||'').toLowerCase()===slug)||artists.find(x=>(x.name||'').toLowerCase()==='demma guciàn');
-  if(match)person=match;
-  for(const c of result.collections||[])if(c?.id)foundCollections.set(c.id,c);
+async function gql(query,variables){
+ for(let t=0;t<4;t++){
+  const r=await fetch('https://api.verse.works/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,variables})});
+  if(r.status===429){const wait=Math.max(1000,(+r.headers.get('Retry-After')||1)*1000);await new Promise(z=>setTimeout(z,wait));continue}
+  if(!r.ok)throw Error(`Verse API HTTP ${r.status}`);
+  let j;try{j=await r.json()}catch(e){throw Error('Verse returned an unreadable response')}
+  if(j.errors?.length)throw Error(j.errors.map(x=>x.message).join('; '));
+  if(!j.data)throw Error('Verse returned no data');
+  return j.data
  }
- if(!person?.id){
-  const bySlug=await gql('query($s:String!){personsPage(request:{filter:{slugs:[$s]},first:5}){nodes{id name slug isArtist}}}',{s:slug});
-  person=(bySlug.personsPage?.nodes||[]).find(x=>x.isArtist)||bySlug.personsPage?.nodes?.[0];
- }
- if(!person?.id)throw Error(`Artist “${slug}” was not returned by Verse search. Check the artist slug in Settings.`);
- if(!foundCollections.size)throw Error('Verse found the artist but returned no associated collections in search.');
- $('#msg').textContent='Fetching artwork records from Verse…';
- const out=new Map();
- const collectionQuery=`query($id:ID!){collectionsPage(request:{filter:{ids:[$id]},first:1}){nodes{id name slug artworks{id title cover{${PIC}}}}}}`;
- for(const c of foundCollections.values()){
-  const data=await gql(collectionQuery,{id:c.id});
-  const collection=(data.collectionsPage?.nodes||[])[0];
-  if(!collection)continue;
-  for(const art of collection.artworks||[]){
-   if(!art?.id||out.has(art.id))continue;
-   const asset=art.cover;
-   const template=asset&&(asset.baseUrlTemplate||asset.previewImageUrlTemplate);
-   if(!template)continue;
-   out.set(art.id,{url:template,filterText:[art.title,collection.name,collection.slug].filter(Boolean).join(' ').toLowerCase()});
-   if(out.size>=100)break;
-  }
-  if(out.size>=100)break;
-  await new Promise(z=>setTimeout(z,220));
- }
- if(!out.size)throw Error('Verse found the artist and collections, but none of their artworks had usable cover images.');
- worksFor=slug;works=[...out.values()];
- return works
+ throw Error('Verse is busy after repeated rate limits. Try again shortly.')
 }
+const PIC='__typename ... on ImageAsset{baseUrlTemplate} ... on IFrameAsset{previewImageUrlTemplate} ... on VideoAsset{previewImageUrlTemplate} ... on SVGAsset{previewImageUrlTemplate}';
+/* All works by the artist: every artwork in every collection (covers, sold or not) plus every edition image */
+let status='';
+const wait=ms=>new Promise(z=>setTimeout(z,ms));
+async function findArtist(){const typed=(S.artist||'').trim().toLowerCase();
+ for(const slug of[...new Set([typed,'demmagucian','demma-gucian'])].filter(Boolean)){
+  const d=await gql('query($s:String!){personsPage(request:{filter:{slugs:[$s]},first:1}){nodes{id name}}}',{s:slug});if(d.personsPage.nodes[0])return d.personsPage.nodes[0]}
+ const d=await gql('query{search(query:"demma"){artists{id name slug}}}');
+ const hit=d.search.artists.find(a=>/demma/i.test(a.slug+' '+a.name));if(hit)return hit;throw Error('Artist not found on Verse')}
+async function pages(query,variables,key,each){let after=null;
+ for(let n=0;n<40;n++){const c=(await gql(query,{...variables,after}))[key];c.nodes.forEach(each);if(!c.pageInfo.hasNextPage)return;after=c.pageInfo.endCursor;await wait(250)}}
+async function loadWorks(){const who=S.artist;if(works&&worksFor===who)return works;
+ const person=await findArtist(),out=new Map,errors=[],cols=[];
+ const add=(a,art,col)=>{const t=a&&(a.baseUrlTemplate||a.previewImageUrlTemplate);if(t)out.set(t,{url:t,filterText:((col||'')+' '+(art||'')).toLowerCase()})};
+ const step=async(name,f)=>{try{await f()}catch(x){errors.push(name+': '+x.message)}};
+ await step('collections',()=>pages('query($id:PersonID!,$after:Cursor){explore(filter:{artistIds:[$id]},first:100,after:$after){pageInfo{endCursor hasNextPage} nodes{id name}}}',{id:person.id},'explore',c=>cols.push(c)));
+ for(const c of cols){await wait(250);await step(c.name,()=>pages(`query($c:ID!,$after:Cursor){artworksPage(request:{filter:{collectionIds:[$c]},first:100,after:$after}){pageInfo{endCursor hasNextPage} nodes{title cover{${PIC}}}}}`,{c:c.id},'artworksPage',a=>add(a.cover,a.title,c.name)))}
+ const covers=out.size;
+ await step('editions',()=>pages(`query($id:ID!,$after:Cursor){assetsPage(filter:{artistIds:[$id],assetType:EDITION},sorting:{sort:CREATED_AT,direction:DESC},first:100,after:$after){pageInfo{endCursor hasNextPage} nodes{asset{... on Edition{staticAsset{${PIC}} artwork{title collection{name}}}}}}}`,{id:person.id},'assetsPage',n=>{const e=n.asset;add(e?.staticAsset,e?.artwork?.title,e?.artwork?.collection?.name)}));
+ status=`${person.name}: ${cols.length} collections, ${covers} artwork images, ${out.size-covers} edition images`+(errors.length?'. Errors: '+errors.join(' | '):'');
+ const el=document.getElementById('status');if(el)el.textContent=status;
+ if(!out.size)throw Error(errors[0]||'No images returned');
+ const list=[...out.values()];if(!errors.length){works=list;worksFor=who}return list}
 const url=t=>t.replace('{{SIZE}}',S.maxRes<=980?'w980':S.maxRes<=1400?'w1400':'w2400').replace('{{FORMAT}}','jpeg');
 async function start(){const e=++epoch;cache.clear();phase='idle';R=rand(seed=S.seed||Math.random()*1e9|0);P={...S};$('#msg').textContent='loading…';
  try{const q=S.series.trim().toLowerCase();list=(await loadWorks()).filter(w=>!q||w.filterText.includes(q)).map(w=>url(w.url))}catch(x){if(e===epoch)$('#msg').textContent='Could not load from Verse: '+x.message;return}
@@ -162,7 +155,7 @@ function control(k,label,d,a,b,step,r){let i,o=el('output');
  return out}
 function build(){ui.textContent='';
  const sec=(t,...kids)=>ui.append(el('details',{},el('summary',{textContent:t}),...kids));
- sec('Artworks',...control('series','Only series named',''),'Leave empty to use all your Verse artworks.');
+ sec('Artworks',...control('series','Only series named',''),'Leave empty to use all your Verse artworks.',el('p',{id:'status',textContent:status}));
  ui.append(...control('random','Randomness',true));
  for(const [t,f] of Object.entries(G))sec(t,...f.flatMap(x=>control(...x)));
  const box=el('textarea',{rows:4,ariaLabel:'Settings text'});
