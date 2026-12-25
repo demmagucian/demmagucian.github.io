@@ -10,7 +10,7 @@
   "reach": 100,
   "lift": 1,
   "settle": 40,
-  "flutter": 7,
+  "flutter": 0,
   "press": 5,
   "back": 5,
   "flipTime": 900,
