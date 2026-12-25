@@ -275,7 +275,6 @@
   /* Optional frosted-glass look (add this line inside the rule above). It can make the dissolve stutter over the live room, so it is off:  backdrop-filter: blur(14px);  */
   html.has3d .stage canvas.reflection, html.has3d .fgrp, html.has3d .room, html.has3d .grain, html.has3d .roomphoto, html.has3d .floorphoto { display: none !important; }
 </style>
-<style>html, body, .panel, .sec, .sec-frame { touch-action: manipulation; }  /* no double-tap zoom */</style>
 </head>
 <body>
 <div id="loader" role="status" aria-live="polite"><div class="ld"><span>loading…</span></div></div>
@@ -338,7 +337,7 @@ const CONFIG = {
   reverseOnPicture: true,              // text and the Verse embed are the REVERSE of the page mode, because the picture is: dark mode shows the light picture, light mode the dark one
   dissolveMs: 2200,                    // how long an item takes to dissolve in and out
   sections: {                          // what each menu item shows, inside the picture
-    portraits: { kind: 'archive', url: 'cards.html' },   // the paper archive, fed by Verse
+    portraits: { kind: 'iframe', url: 'cards.html' },   // Artworks: the paper-sheet grid
     writing:   { kind: 'html', html: '' },     // paste the Substack post embed code(s) here (post > Share > More > Embed)
     process:   { kind: 'iframe', url: '' },    // the address of the embed for Studio (Spline, Figma, CodePen ...)
     me:        { kind: 'image', dir: 'me/', dark: 'darkme.jpg', light: 'lightme.jpg', fit: 'cover', pos: '50% 50%' }   // two photos in the folder me/ (dark mode / light mode); fit: 'cover' fills the picture box, 'contain' shows the whole photo
@@ -811,11 +810,7 @@ let verseEmb = null, verseSync = null;
 /* The artworks inside the embed: when the page inverts the embed (filter f = invert + hue-rotate), the media inside gets the exact reverse (hue-rotate, then invert), so f(reverse(x)) = x and every artwork shows with its true colours. Plain element selectors (no Verse class names), and `picture` is left out so nothing is reversed twice. */
 const VERSE_MEDIA = 'img, video, canvas, image, iframe';
 const VERSE_MEDIA_BACK = `${VERSE_MEDIA} { filter: hue-rotate(180deg) invert(1) !important; }`, VERSE_MEDIA_OFF = `${VERSE_MEDIA} { filter: none !important; }`;
-let cardsFrame = null;
-function cardsTone() { return ((CONFIG.reverseOnPicture && !HAS3D) ? !isLight : isLight) ? 'light' : 'dark'; }   // same tone rule as the other items
-function toCards() { if (cardsFrame && cardsFrame.contentWindow) cardsFrame.contentWindow.postMessage({ theme: cardsTone() }, location.origin); }
 function styleVerse() {   // Verse is dark by default. It is turned light when the mode needs it
-  toCards();
   const wantLight = (CONFIG.reverseOnPicture && !HAS3D) ? !isLight : isLight;          // the tone the embed should have
   const baseLight = CONFIG.verseBase === 'light' || (CONFIG.verseBase === 'system' && themeQ.matches);   // the tone Verse paints by itself
   const light = wantLight !== baseLight;                                   // so: invert only when the two differ
@@ -837,14 +832,7 @@ function markLoaded(k) {
 function initSection(k) {   // built once, the first time the item is opened
   if (secReady[k]) return; secReady[k] = true;
   const S = CONFIG.sections[k] || {}, el = secEls[k];
-  if (S.kind === 'archive') {
-    el.classList.add('flush'); secLoaded[k] = false;
-    const f = document.createElement('iframe'); f.className = 'sec-frame'; f.title = 'Artworks';
-    f.src = `${S.url}?embed=1&theme=${cardsTone()}&v=${Date.now()}`; cardsFrame = f;
-    addEventListener('message', e => { if (e.source === f.contentWindow && e.data === 'cards-ready') { toCards(); markLoaded(k); } });
-    setTimeout(() => markLoaded(k), 20000);
-    el.appendChild(f);
-  } else if (S.kind === 'verse') {
+  if (S.kind === 'verse') {
     el.classList.add('flush');   // no margin: the embed fills the picture box exactly
     secLoaded[k] = false;
     setTimeout(() => markLoaded(k), 20000);   // never stuck: after 20 s the item shows whatever it has
@@ -1142,6 +1130,93 @@ async function boot() {
   reveal();
 }
 boot();
+</script>
+<!-- ===== Header/footer bars and fade stripes. Settings: index.html?admin=1 (saved in bars.json) ===== -->
+<style>
+  .sec-frame { display: block; width: 100%; height: 100%; border: 0; }
+  html { --bar-rgb: 0, 0, 0; }
+  html[data-theme="light"] { --bar-rgb: 255, 255, 255; }
+  .bar { position: fixed; left: 0; right: 0; z-index: 9; pointer-events: none; opacity: 0; transition: opacity 1.3s ease; }
+  .bar.on { opacity: 1; }
+  .bar i, .bar b { position: absolute; left: 0; right: 0; display: block; }
+  .bar i { top: 0; bottom: 0; transition: background-color .9s ease; }
+  #barTop { top: 0; } #barBot { bottom: 0; }
+  #barTop b { top: 100%; --dir: to bottom; } #barBot b { bottom: 100%; --dir: to top; }
+  .bar b { background: linear-gradient(var(--dir), rgba(var(--bar-rgb), 1), rgba(var(--bar-rgb), .72) 25%, rgba(var(--bar-rgb), .35) 55%, rgba(var(--bar-rgb), .1) 80%, rgba(var(--bar-rgb), 0)); }
+  #barAdmin { position: fixed; z-index: 100; right: 8px; top: 50%; transform: translateY(-50%); width: min(270px, 80vw); max-height: 76vh; overflow: auto;
+    padding: 12px; background: #151515; color: #eee; border: 1px solid #555; font: 13px/1.4 system-ui, sans-serif; }
+  #barAdmin label { display: block; margin-bottom: 10px; }
+  #barAdmin input:not([type=checkbox]), #barAdmin select, #barAdmin button { display: block; width: 100%; box-sizing: border-box; font: inherit; }
+  #barAdmin summary { cursor: pointer; }
+</style>
+<div class="bar" id="barTop" aria-hidden="true"><i></i><b></b></div>
+<div class="bar" id="barBot" aria-hidden="true"><i></i><b></b></div>
+<script>
+(async () => {
+  const C = { fill: 100, stripe: true, size: 60, opacity: 100, pos: 0, where: 'artworks' };
+  try { const r = await fetch('bars.json', { cache: 'no-store' }); if (r.ok) Object.assign(C, await r.json()); } catch {}
+  const admin = new URLSearchParams(location.search).has('admin');
+  const top = document.getElementById('barTop'), bot = document.getElementById('barBot'), panel = document.getElementById('panel');
+  let preview = admin;
+  function draw() {
+    const r = panel.getBoundingClientRect(), cur = document.querySelector('.main-nav a[aria-current="page"]');
+    const show = preview || (cur && (C.where === 'all' || cur.dataset.section === 'portraits'));
+    for (const [el, edge] of [[top, r.top], [bot, innerHeight - r.bottom]]) {
+      el.classList.toggle('on', !!show && r.height > 0);
+      el.style.height = Math.max(0, edge + C.pos) + 'px';
+      el.querySelector('i').style.backgroundColor = `rgba(var(--bar-rgb), ${C.fill / 100})`;
+      Object.assign(el.querySelector('b').style, { display: C.stripe ? '' : 'none', height: C.size + 'px', opacity: C.opacity / 100 });
+    }
+  }
+  new MutationObserver(draw).observe(document.getElementById('mainNav'), { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+  new ResizeObserver(draw).observe(panel);
+  addEventListener('resize', () => requestAnimationFrame(draw));
+  setInterval(draw, 500);   // the picture box also moves without resizing
+  draw();
+  if (!admin) return;
+
+  const get = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const box = document.createElement('details'); box.id = 'barAdmin'; box.open = true;
+  box.innerHTML = '<summary>Header and footer</summary>';
+  const add = (name, props) => {
+    const l = document.createElement('label'), out = document.createElement('b'), el = document.createElement(props.tag || 'input');
+    delete props.tag; l.append(name + ' ', out, el); box.append(l); Object.assign(el, props); return [el, out];
+  };
+  const range = (key, name, min, max) => {
+    const [el, out] = add(name, { type: 'range', min, max, value: C[key] });
+    out.textContent = C[key]; el.oninput = () => { C[key] = out.textContent = Number(el.value); draw(); };
+  };
+  range('fill', 'Solid fill %', 0, 100);
+  const [st] = add('Fade stripe', { type: 'checkbox', checked: C.stripe });
+  st.onchange = () => { C.stripe = st.checked; draw(); };
+  range('size', 'Stripe size px', 0, 300);
+  range('opacity', 'Stripe opacity %', 0, 100);
+  range('pos', 'Position px (+ into the grid)', -80, 200);
+  const [wh] = add('Show on', { tag: 'select', innerHTML: '<option value="artworks">Artworks only</option><option value="all">All menu items</option>' });
+  wh.value = C.where; wh.onchange = () => { C.where = wh.value; draw(); };
+  const [pv] = add('Preview on every screen', { type: 'checkbox', checked: true });
+  pv.onchange = () => { preview = pv.checked; draw(); };
+  const [repo] = add('Repository', { type: 'text', value: get('cardsRepo') || 'demmagucian/demmagucian.github.io' });
+  const [token] = add('GitHub token', { type: 'password', value: get('cardsToken') });
+  const [save] = add('', { tag: 'button', type: 'button', textContent: 'Commit to GitHub' });
+  const status = document.createElement('p'); box.append(status);
+  save.onclick = async e => {
+    e.preventDefault(); status.textContent = 'Saving…';
+    put('cardsRepo', repo.value); put('cardsToken', token.value);
+    const url = `https://api.github.com/repos/${repo.value}/contents/bars.json`;
+    const headers = { Authorization: 'Bearer ' + token.value, Accept: 'application/vnd.github+json' };
+    try {
+      const old = await fetch(url, { headers, cache: 'no-store' });
+      if (!old.ok && old.status !== 404) throw new Error('GitHub answered ' + old.status);
+      const sha = old.ok ? (await old.json()).sha : undefined;
+      const res = await fetch(url, { method: 'PUT', headers, body: JSON.stringify({ message: 'Update header and footer settings', content: btoa(JSON.stringify(C, null, 2)), sha }) });
+      if (!res.ok) throw new Error('GitHub answered ' + res.status);
+      status.textContent = 'Saved. The site updates in a minute or two.';
+    } catch (err) { status.textContent = 'Not saved: ' + err.message; }
+  };
+  document.body.append(box);
+})();
 </script>
 </body>
 </html>
