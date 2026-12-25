@@ -1,7 +1,7 @@
 {
-  "fill": 95,
+  "fill": 0,
   "stripe": true,
-  "size": 5,
+  "size": 9,
   "opacity": 100,
   "pos": 0,
   "where": "all"
