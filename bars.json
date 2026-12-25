@@ -3,6 +3,6 @@
   "stripe": true,
   "size": 7,
   "opacity": 100,
-  "pos": -3,
+  "pos": 0,
   "where": "all"
 }
