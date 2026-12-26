@@ -1133,7 +1133,8 @@ boot();
 </script>
 <!-- ===== Header/footer bars and fade stripes. Settings: index.html?admin=1 (saved in bars.json) ===== -->
 <style>
-  .sec-frame { display: block; width: 100%; height: 100%; border: 0; }
+  .sec-frame { display: block; width: 100%; height: 100%; border: 0; color-scheme: normal; }
+  html.has3d .sec:has(.sec-frame) { background: transparent; }   /* cards.html paints its own background, or none */
   html { --bar-rgb: 0, 0, 0; }
   html[data-theme="light"] { --bar-rgb: 255, 255, 255; }
   .bar { position: fixed; left: 0; right: 0; z-index: 9; pointer-events: none; opacity: 0; transition: opacity 1.3s ease; }
@@ -1153,25 +1154,39 @@ boot();
 <div class="bar" id="barBot" aria-hidden="true"><i></i><b></b></div>
 <script>
 (async () => {
-  const C = { fill: 100, stripe: true, size: 60, opacity: 100, pos: 0, where: 'artworks' };
+  const C = { fill: 100, stripe: true, size: 60, opacity: 100, pos: 0, where: 'artworks', stripeDark: 'black', stripeLight: 'white' };
   try { const r = await fetch('bars.json', { cache: 'no-store' }); if (r.ok) Object.assign(C, await r.json()); } catch {}
   const admin = new URLSearchParams(location.search).has('admin');
   const top = document.getElementById('barTop'), bot = document.getElementById('barBot'), panel = document.getElementById('panel');
   let preview = admin;
+  let lastMask = '';
   function draw() {
     const r = panel.getBoundingClientRect(), cur = document.querySelector('.main-nav a[aria-current="page"]');
     const show = preview || (cur && (C.where === 'all' || cur.dataset.section === 'portraits'));
+    const mode = document.documentElement.dataset.theme === 'light' ? C.stripeLight : C.stripeDark;
+    const clear = mode === 'clear';
+    // "room" stripe: the content itself fades away, so the room behind shows through
+    let mask = '';
+    if (show && clear && C.stripe && C.size > 0) {
+      const from = Math.max(0, C.pos), a = 1 - C.opacity / 100;
+      const stops = [[0, 0], [.25, .28], [.55, .65], [.8, .9], [1, 1]].map(([t, v]) => [from + t * C.size, a + (1 - a) * v]);
+      const head = stops.map(([y, v]) => `rgba(0,0,0,${v}) ${y}px`), tail = stops.reverse().map(([y, v]) => `rgba(0,0,0,${v}) calc(100% - ${y}px)`);
+      mask = `linear-gradient(to bottom, rgba(0,0,0,${a}) 0, ${head.concat(tail).join(', ')}, rgba(0,0,0,${a}) 100%)`;
+    }
+    if (mask !== lastMask) { lastMask = mask; panel.style.setProperty('-webkit-mask-image', mask); panel.style.setProperty('mask-image', mask); }
     for (const [el, edge] of [[top, r.top], [bot, innerHeight - r.bottom]]) {
       el.classList.toggle('on', !!show && r.height > 0);
       el.style.height = Math.max(0, edge + C.pos) + 'px';
       el.querySelector('i').style.backgroundColor = `rgba(var(--bar-rgb), ${C.fill / 100})`;
-      Object.assign(el.querySelector('b').style, { display: C.stripe ? '' : 'none', height: C.size + 'px', opacity: C.opacity / 100 });
+      Object.assign(el.querySelector('b').style, { display: C.stripe && !clear ? '' : 'none', height: C.size + 'px', opacity: C.opacity / 100 });
+      el.querySelector('b').style.setProperty('--bar-rgb', mode === 'white' ? '255, 255, 255' : '0, 0, 0');
     }
   }
   new MutationObserver(draw).observe(document.getElementById('mainNav'), { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
   new ResizeObserver(draw).observe(panel);
   addEventListener('resize', () => requestAnimationFrame(draw));
   setInterval(draw, 500);   // the picture box also moves without resizing
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   draw();
   if (!admin) return;
 
@@ -1190,6 +1205,10 @@ boot();
   range('fill', 'Solid fill %', 0, 100);
   const [st] = add('Fade stripe', { type: 'checkbox', checked: C.stripe });
   st.onchange = () => { C.stripe = st.checked; draw(); };
+  for (const [key, name] of [['stripeDark', 'Stripe in dark mode'], ['stripeLight', 'Stripe in light mode']]) {
+    const [el] = add(name, { tag: 'select', innerHTML: '<option value="black">Black</option><option value="white">White</option><option value="clear">Transparent (room)</option>' });
+    el.value = C[key]; el.onchange = () => { C[key] = el.value; draw(); };
+  }
   range('size', 'Stripe size px', 0, 300);
   range('opacity', 'Stripe opacity %', 0, 100);
   range('pos', 'Position px (+ into the grid)', -80, 200);
