@@ -31,5 +31,7 @@
   "lightA": "#f6f4ef",
   "lightB": "#cfcbc2",
   "darkA": "#232220",
-  "darkB": "#050505"
+  "darkB": "#050505",
+  "bgLight": "#ffffff",
+  "bgDark": "#000000"
 }
