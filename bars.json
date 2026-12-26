@@ -1,8 +1,10 @@
 {
   "fill": 0,
   "stripe": true,
-  "size": 5,
-  "opacity": 79,
+  "size": 9,
+  "opacity": 100,
   "pos": 0,
-  "where": "all"
+  "where": "all",
+  "stripeDark": "clear",
+  "stripeLight": "clear"
 }
