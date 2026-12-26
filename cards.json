@@ -24,7 +24,7 @@
   "textW": 90,
   "align": "center",
   "font": "",
-  "colsH": 7,
+  "colsH": 6,
   "colsV": 2,
   "maxSize": 260,
   "gap": 2,
@@ -32,6 +32,6 @@
   "lightB": "#cfcbc2",
   "darkA": "#232220",
   "darkB": "#050505",
-  "bgLight": "transparent",
-  "bgDark": "transparent"
+  "bgLight": "#000000",
+  "bgDark": "#ffffff"
 }
