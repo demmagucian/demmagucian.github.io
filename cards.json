@@ -27,7 +27,7 @@
   "colsH": 5,
   "colsV": 3,
   "maxSize": 260,
-  "gap": 3,
+  "gap": 2,
   "lightA": "#f6f4ef",
   "lightB": "#cfcbc2",
   "darkA": "#232220",
