@@ -77,7 +77,8 @@ function paint() {
   document.body.style.setProperty('--page', dark ? C.bgDark : C.bgLight);
   document.body.style.setProperty('--a', C[k+'A']);
   document.body.style.setProperty('--b', C[k+'B']);
-  $('#loader').style.color = (dark ? C.bgDark : C.bgLight) === '#ffffff' ? '#2b2620' : '#fff';
+  const page = dark ? C.bgDark : C.bgLight;
+  $('#loader').style.color = page === '#ffffff' || (page === 'transparent' && !dark) ? '#2b2620' : '#fff';
   document.body.style.setProperty('--fg', dark ? '#ddd' : '#222');
   document.body.style.setProperty('--sheet', dark ? '#161514' : '#fbfaf7');
 }
@@ -358,7 +359,7 @@ function admin() {
   panel.append(make('h3', 'Background'));
   for (const [key, name] of [['bgLight','Light mode'], ['bgDark','Dark mode']]) {
     const el = document.createElement('select');
-    el.append(make('option', 'White', {value: '#ffffff'}), make('option', 'Black', {value: '#000000'}));
+    el.append(make('option', 'White', {value: '#ffffff'}), make('option', 'Black', {value: '#000000'}), make('option', 'Transparent (room)', {value: 'transparent'}));
     field(name, 'Grid background', el, C[key]);
     el.onchange = () => { C[key] = el.value; paint(); };
   }
