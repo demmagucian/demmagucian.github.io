@@ -12,7 +12,7 @@
   #stage{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:contain;padding:var(--gap)}
   #grid{display:grid;align-items:center;gap:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
   .item{position:relative;will-change:transform;transform-style:preserve-3d;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
-  .face i{position:absolute;left:0;top:0;background:#000;opacity:var(--sh);box-shadow:0 0 14px 5px #000;pointer-events:none}
+  .face i{position:absolute;left:0;top:0;opacity:var(--sh);box-shadow:0 5px 24px #000;pointer-events:none}
   .face{position:absolute;inset:0;overflow:hidden}
   .face img{display:block;width:100%;height:100%;object-fit:cover}
   .front::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 var(--edge) var(--ink),inset 0 0 var(--gsize) color-mix(in srgb,var(--glow) var(--ga),transparent)}
@@ -45,12 +45,12 @@ const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
   back: 5, flipTime: 900, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
-  textSize: 12, textX: 50, textY: 50, textW: 90, align: 'center', font: '', colsH: 6, colsV: 3, maxSize: 260, gap: 14,
+  textSize: 12, textX: 50, textY: 50, textW: 90, align: 'center', font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000'};
 const KNOBS = [ // [key, name, help, min, max, step]
   'Grid',
-  ['colsH','Columns, horizontal','Images per row on a wide screen',1,20,1],
-  ['colsV','Columns, vertical','Images per row on a tall screen',1,10,1],
+  ['minW','Narrowest artwork (px)','Sheets never get narrower than this (phones always show 2)',80,400,5],
+  ['maxW','Widest artwork (px)','A column is added before sheets get wider than this',100,600,5],
   ['gap','Framing','Distance between images',0,80,1],
   'Paper',
   ['tilt','Tilt','Largest resting rotation, degrees',0,15,.5],
@@ -151,7 +151,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v13 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v14 · ${works.length} works, ${ids.size} series` : '';
   build();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
   const first = sheets.filter(s => s.el.offsetTop < innerHeight).map(s => s.el.querySelector('img'));
@@ -168,9 +168,16 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const stage = $('#stage'), grid = $('#grid');
 let sheets = [], moving = new Set(), frame = 0, last = 0;
 
+// As many columns as the width needs to keep each sheet between the two sizes; phones stay at 2
+function columns() {
+  if (Math.min(screen.width, screen.height) < 500) return 2;
+  const room = stage.clientWidth - C.gap;   // width minus side padding, plus one gap
+  const fits = Math.floor(room / (C.minW + C.gap)), needs = Math.ceil(room / (Math.max(C.maxW, C.minW) + C.gap));
+  return Math.max(2, Math.min(fits, needs));
+}
 function apply() {
   const root = document.documentElement.style;
-  root.setProperty('--cols', innerWidth > innerHeight ? C.colsH : C.colsV);
+  root.setProperty('--cols', columns());
   root.setProperty('--gap', C.gap + 'px');
   root.setProperty('--sh', C.shadow / 100);
   const set = (k, v) => root.setProperty(k, v);
@@ -201,7 +208,7 @@ function draw(s) {
 // Shadows are painted inside the sheet underneath, which clips them: they never reach the background
 function shade(c) {
   const {low, up, el} = c, a = -angle(low) * Math.PI / 180, k = 1 + C.overlap / 100;
-  const dx = up.x - low.x + 2 + up.p[3] * .3, dy = up.y - low.y + 4 + up.p[3] * .8 - up.p[3] + low.p[3];
+  const dx = up.x - low.x, dy = up.y - low.y - up.p[3] + low.p[3];
   const x = (dx * Math.cos(a) - dy * Math.sin(a)) / k, y = (dx * Math.sin(a) + dy * Math.cos(a)) / k;
   el.style.transform = `translate(${(low.w - up.w) / 2 + x}px,${(low.h - up.h) / 2 + y}px) rotate(${angle(up) - angle(low)}deg)`;
 }
