@@ -34,7 +34,7 @@
   "bgLight": "#000000",
   "bgDark": "#ffffff",
   "stripeOn": 1,
-  "stripeSize": 5,
+  "stripeSize": 4,
   "stripeOpacity": 100,
   "stripePos": 0,
   "stripeLight": "black",
