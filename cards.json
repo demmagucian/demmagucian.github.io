@@ -33,6 +33,12 @@
   "darkB": "#050505",
   "bgLight": "#000000",
   "bgDark": "#ffffff",
+  "stripeOn": 1,
+  "stripeSize": 5,
+  "stripeOpacity": 100,
+  "stripePos": 0,
+  "stripeLight": "black",
+  "stripeDark": "white",
   "colsH": 5,
   "colsV": 2,
   "maxSize": 260
