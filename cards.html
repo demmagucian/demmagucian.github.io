@@ -9,7 +9,7 @@
   html,body{margin:0;height:100%;overflow:hidden}
   body{color:var(--fg);font:14px/1.5 var(--font,Georgia,serif);background:radial-gradient(120% 80% at 50% 30%,var(--a),var(--b))}
   body{background:var(--page,#000)!important}
-  #stage{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:contain;padding:var(--gap)}
+  #stage{position:absolute;inset:0;z-index:0;isolation:isolate;overflow:hidden auto;overscroll-behavior:contain;padding:var(--gap)}
   #grid{display:grid;align-items:center;gap:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
   .item{position:relative;will-change:transform;transform-style:preserve-3d;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
   .face i{position:absolute;left:0;top:0;opacity:var(--sh);box-shadow:0 5px 24px #000;pointer-events:none}
@@ -180,7 +180,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v15 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v16 · ${works.length} works, ${ids.size} series` : '';
   build();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
   const first = sheets.filter(s => s.el.offsetTop < innerHeight).map(s => s.el.querySelector('img'));
