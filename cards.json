@@ -8,7 +8,7 @@
   "shadow": 40,
   "wind": 5,
   "reach": 100,
-  "lift": 1,
+  "lift": 0,
   "settle": 55,
   "flutter": 7,
   "press": 5,
