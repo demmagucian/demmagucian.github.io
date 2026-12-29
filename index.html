@@ -411,7 +411,7 @@ function setBand() {   // the free area between the header and the footer: the r
 const roomFallback = () => { roomDone = true; };   // the room's graphics stopped: do not keep the loading screen waiting (the room reloads itself when the graphics come back)
 const roomWait = () => new Promise(r => { const t0 = Date.now(); (function w() { if (!HAS3D || roomDone || Date.now() - t0 > 12000) r(); else setTimeout(w, 100); })(); });
 addEventListener('message', e => { if (!room3d || e.source !== room3d.contentWindow) return; const m = e.data || {};
-  if (m.t === 'ready') { roomTime(0); sendBand(); toRoom({ t: 'interact', on: !currentSection }); } else if (m.t === 'done') roomDone = true; else if (m.t === 'failed') roomFallback(); else if (m.t === 'key' && m.key === 'Escape') showSection(null); });
+  if (m.t === 'ready') { roomTime(0); sendBand(); toRoom({ t: 'interact', on: !currentSection }); toRoom({ t: 'pause', on: !!currentSection }); } else if (m.t === 'done') roomDone = true; else if (m.t === 'failed') roomFallback(); else if (m.t === 'key' && m.key === 'Escape') showSection(null); });
 const mkGroup = cls => { const g = document.createElement('div'); g.className = 'fgrp ' + cls; g.setAttribute('aria-hidden', 'true'); return g; };
 const skirtGroup = mkGroup('skirt-g'), reflGroup = mkGroup('refl-g');
 homeEl.insertBefore(skirtGroup, reflCanvas); homeEl.insertBefore(reflGroup, reflCanvas);
@@ -907,7 +907,7 @@ function preloadSections() {   // once the site is up, Me and the Verse embed lo
 }
 function showSection(section) {   // the picture, room and reflection never change: only the content dissolves in and out
   currentSection = section;
-  document.documentElement.classList.toggle('item-open', !!section); toRoom({ t: 'interact', on: !section });   // the room can be turned and zoomed on the home view only; opening an item sends it gently back home
+  document.documentElement.classList.toggle('item-open', !!section); toRoom({ t: 'interact', on: !section }); toRoom({ t: 'pause', on: !!section });   // the room can be turned and zoomed on the home view only; opening an item sends it gently back home
   if (section) initSection(section);
   for (const k in secEls) { const on = k === section && secLoaded[k] !== false; secEls[k].classList.toggle('on', on); secEls[k].inert = !on; }
   document.querySelectorAll('.main-nav a').forEach(a => {
