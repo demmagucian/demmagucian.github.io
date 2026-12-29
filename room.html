@@ -855,11 +855,12 @@ function render(moving) {
 }
 
 /* draws only when something changed, refines while idle, then stops */
+let PAUSED = false;   // the page has an item open over the room
 let mode = Q.get('mode') || 'manual', lastClock = -1e9; const refs = [];
 function tick(ms) {
   let moving = false;
 
-  if (mode === 'auto') { P.t = (1 - Math.cos(ms / 1000 / 24 * 2 * Math.PI)) / 2; moving = true; }
+  if (mode === 'auto' && !PAUSED) { P.t = (1 - Math.cos(ms / 1000 / 24 * 2 * Math.PI)) / 2; moving = true; }
   else if (mode === 'clock' && ms - lastClock > 5000) { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; P.t = 1 - Math.max(0, Math.sin(Math.PI * (h - 6) / 12)); lastClock = ms; dirty = true; }
   if (stepView(ms)) moving = true;   // the visitor is turning / zooming: draw one clean frame per refresh, refine again when they let go
   trackPerf(ms, moving);
@@ -869,6 +870,7 @@ function tick(ms) {
     nS[rs] = n; want = nS[vis] < NMAX ? vis : nS[1 - vis] < NMAX ? 1 - vis : -1;
     if (want >= 0 && want !== rs) { if (strip === 0) { rs = want; n = nS[rs]; } else want = rs; }
   }
+  if (PAUSED && (EMBED ? nS[vis] : n) >= FASTN) want = -1;   // covered: stop as soon as there is a clean picture
   const slow = !moving && (n >= FASTN || (EMBED && rs !== vis));   // after the first samples: gentle refining so the page's own animations stay smooth
   let drew = false;
   if (fbo && cabTex && want >= 0 && (moving || n < NMAX) && !(slow && ms < nextRefine)) { render(moving); drew = true; if (moving) n = 0; if (slow) nextRefine = ms + 35; }
@@ -1034,6 +1036,7 @@ if (EMBED) {
   addEventListener('message', e => { const m = e.data || {};
     if (m.t === 'band' && m.band) { SAFE = m.band; fit(); }
     else if (m.t === 'interact') { setInteract(!!m.on); }
+    else if (m.t === 'pause') { PAUSED = !!m.on; }
     else if (m.t === 'mode') { const to = m.light ? 0 : 1, ms = +m.ms || 0; if (to !== vis) { vis = to; fadeFrom = fadeTo; fadeTo = to; fadeT0 = performance.now(); fadeMs = ms; if (!(ms > 0)) fadeFrom = to; } }
   });
 }
