@@ -10,7 +10,7 @@
   html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
   body{color:var(--fg);font:14px/1.5 var(--font,"Inter","Helvetica Neue",Helvetica,Arial,sans-serif);background:radial-gradient(120% 80% at 50% 30%,var(--a),var(--b))}
   body{background:var(--page,#000)!important}
-  #stage{position:absolute;inset:0;z-index:0;isolation:isolate;overflow:hidden auto;overscroll-behavior:none;padding:var(--gap)}
+  #stage{position:absolute;inset:0;z-index:0;isolation:isolate;overflow:hidden auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:var(--gap)}
   #grid{display:grid;align-items:center;gap:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
   .item{position:relative;will-change:transform;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
   .face i{position:absolute;left:0;top:0;opacity:var(--sh);box-shadow:0 5px 24px #000;pointer-events:none}
@@ -186,7 +186,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v32 · ${works.length} works, ${Math.ceil(works.length / 2)} on screen` : '';
+  msg.textContent = params.has('admin') ? note || `v33 · ${works.length} works, ${Math.ceil(works.length / 2)} on screen` : '';
   build();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
   const first = sheets.filter(s => s.el.offsetTop < innerHeight).map(s => s.el.querySelector('img'));
@@ -209,37 +209,27 @@ function preload() {
   });
 }
 
-// Pull past the first or last row: the grid follows at half the finger's speed,
-// springs back on release, then the artworks in view change one by one
-let touchY = 0, pull = 0, shuffling = false;
-const slide = () => { $('#grid').style.transform = pull ? `translateY(${pull}px)` : ''; };
-document.addEventListener('touchstart', e => { touchY = e.touches[0].clientY; }, {passive: true});
-document.addEventListener('touchmove', e => {
+// Scrolling and its elastic ends are the browser's own. We only notice a drag that
+// started at the first or last row and pulled further, and change the artworks after release
+let start = null;
+document.addEventListener('touchstart', e => {
   const st = e.target.closest && e.target.closest('#stage');
-  if (!st || e.touches.length > 1) return;
-  const y = e.touches[0].clientY, dy = y - touchY; touchY = y;
-  const top = st.scrollTop <= 0, bottom = st.scrollTop + st.clientHeight >= st.scrollHeight - 1;
-  if (!pull && !(dy > 0 && top) && !(dy < 0 && bottom)) return;
-  if (e.cancelable) e.preventDefault();
-  const next = pull + dy * .5;
-  pull = pull && Math.sign(next) !== Math.sign(pull) ? 0 : next;
-  slide();
-}, {passive: false});
-const release = () => {
-  if (!pull) return;
-  const from = pull, far = Math.abs(pull) >= 30; // a nudge changes nothing
-  pull = 0; slide();
-  const back = $('#grid').animate([{transform: `translateY(${from}px)`}, {transform: 'none'}], {duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)'});
-  if (far) back.finished.then(shuffle);
-};
-document.addEventListener('touchend', release);
-document.addEventListener('touchcancel', release);
+  start = st && e.touches.length === 1 ? {y: e.touches[0].clientY,
+    top: st.scrollTop <= 1, bottom: st.scrollTop + st.clientHeight >= st.scrollHeight - 2} : null;
+}, {passive: true});
+document.addEventListener('touchend', e => {
+  if (!start) return;
+  const dy = e.changedTouches[0].clientY - start.y;
+  if ((start.top && dy > 60) || (start.bottom && dy < -60)) wait(450).then(shuffle); // let the spring settle
+  start = null;
+});
 
+let shuffling = false;
 async function shuffle() {
   if (shuffling) return;
   shuffling = true;
   const view = $('#stage');
-  const seen = sheets.filter(s => s.el.offsetTop + s.el.offsetHeight > view.scrollTop && s.el.offsetTop < view.scrollTop + view.clientHeight);
+  const seen = sheets.filter(s => { const r = s.el.getBoundingClientRect(); return r.bottom > 0 && r.top < view.clientHeight; });
   for (const s of mix(seen)) { swap(s); await wait(C.stagger); }
   shuffling = false;
 }
@@ -393,7 +383,8 @@ async function swap(s) {
   if (!still.matches) { s.v[3] -= C.press * 4; s.v[0] += C.press * 2; wake(s); }
   const next = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
   const img = picture(next), old = s.img;
-  try { await img.decode(); } catch { pool.push(next); s.busy = false; return; }
+  const ok = img.complete ? img.naturalWidth > 0 : await new Promise(r => { img.onload = () => r(true); img.onerror = () => r(false); });
+  if (!ok) { pool.push(next); s.busy = false; return; }
   img.style.cssText = 'position:absolute;inset:0';
   old.after(img);
   await img.animate([{opacity: 0}, {opacity: 1}], {duration: still.matches ? 0 : C.dissolve, easing: 'ease-in-out'}).finished;
