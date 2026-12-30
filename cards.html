@@ -16,16 +16,18 @@
   .face{position:absolute;inset:0;overflow:hidden;background:#d9ccb2}
   .face img{display:block;width:100%;height:100%;object-fit:cover}
   .front::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 var(--edge) var(--ink),inset 0 0 var(--gsize) color-mix(in srgb,var(--glow) var(--ga),transparent)}
-  .flip{position:absolute;inset:0;transform-style:preserve-3d;transition:transform var(--ft) cubic-bezier(.4,0,.2,1)}
-  .turned .flip{transform:rotateY(180deg)}
   .item{cursor:pointer}
-  .face{backface-visibility:hidden;-webkit-backface-visibility:hidden}
-  .back{transform:rotateY(180deg);background:var(--card);color:var(--fg);box-shadow:inset 0 0 0 var(--edge) var(--ink)}
-  .info{position:absolute;left:var(--tx);top:var(--ty);width:var(--tw);transform:translate(-50%,-50%);text-align:var(--align);line-height:var(--lh);overflow-wrap:anywhere}
-  .info cite{display:block;font-size:var(--ts);opacity:.75;margin-bottom:var(--tg)}
-  .info div{font-size:var(--os)}
-  .info a{color:inherit}
-  @media(prefers-reduced-motion:reduce){.flip{transition:none}}
+  .front{transition:background-color .9s}
+  .front img{transition:opacity .9s ease}
+  .turned .front{background:var(--card)}
+  .turned .front img{opacity:var(--keep)}
+  .back{background:none;container-type:inline-size;display:flex;flex-direction:column;justify-content:center;padding:8%;color:var(--fg);line-height:1.3;overflow-wrap:anywhere;opacity:0;filter:blur(6px);pointer-events:none;transition:opacity .9s ease,filter .9s ease}
+  .turned .back{opacity:1;filter:none;pointer-events:auto}
+  .back cite{font-size:calc(var(--ts)*1cqw);font-style:var(--ti);text-align:var(--ta);margin-bottom:6cqw;opacity:.75}
+  .back div{font-size:calc(var(--os)*1cqw);text-align:var(--oa)}
+  .back b{font-weight:var(--ob)}
+  .back a{color:inherit}
+  @media(prefers-reduced-motion:reduce){.front img,.back{transition:none}}
   .item:focus-visible{outline:2px solid #fff;outline-offset:3px}
   #msg{position:absolute;left:16px;top:8px;pointer-events:none;color:#888}
   #gear,#panel{position:absolute;z-index:30;background:#151515;color:#eee;border:1px solid #555}
@@ -59,7 +61,7 @@ const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
   back: 5, flipTime: 900, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
-  textSize: 12, textX: 50, textY: 50, textW: 90, align: 'left', ownSize: 11, textGap: 14, lineH: 1.35, artistHolds: 'available', font: '', minW: 135, maxW: 170, gap: 14,
+  textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', bold: 1, artistHolds: 'available', font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000',
   stripeOn: 1, stripeSize: 60, stripeOpacity: 100, stripePos: 0, stripeLight: 'white', stripeDark: 'black'};
 const KNOBS = [ // [key, name, help, min, max, step]
@@ -79,14 +81,10 @@ const KNOBS = [ // [key, name, help, min, max, step]
   ['settle','Settle','Higher stops sooner',5,100,1],
   ['flutter','Scroll flutter','Movement while scrolling',0,100,1],
   'Back of card',
-  ['textSize','Title size','px',6,40,.5],
-  ['ownSize','Owner line size','px',6,30,.5],
-  ['textX','Text position across','Centre of the text block, %',0,100,1],
-  ['textY','Text position down','Centre of the text block, %',0,100,1],
-  ['textW','Text width','% of the card',20,100,1],
-  ['textGap','Space between title and owner','px',0,60,1],
-  ['lineH','Line height','',.9,2,.05],
-  ['flipTime','Turn duration','ms',0,2000,50],
+  ['backTime','Back to image after','Seconds; 0 waits for a second tap',0,30,1],
+  ['fade','Image fade','How far the image fades into white or black, %',0,100,1],
+  ['titlePct','Title size','% of the card width',3,20,.5],
+  ['ownPct','Owned / available size','% of the card width',3,20,.5],
   'Cards',
   ['edge','Edge','Line around each card, px',0,8,.5],
   ['glow','Glow size','Inner glow on the artworks, px',0,100,1],
@@ -199,7 +197,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v18 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v19 · ${works.length} works, ${ids.size} series` : '';
   build();
   loadOwners();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
@@ -256,7 +254,9 @@ function apply() {
   set('--ts', C.textSize + 'px'); set('--tx', C.textX + '%'); set('--ty', C.textY + '%');
   set('--tw', C.textW + '%'); set('--align', C.align);
   if (C.font) document.body.style.setProperty('--font', C.font);
-  set('--os', C.ownSize + 'px'); set('--tg', C.textGap + 'px'); set('--lh', C.lineH); set('--ft', C.flipTime + 'ms');
+  set('--keep', 1 - C.fade / 100); set('--ts', C.titlePct); set('--os', C.ownPct);
+  set('--ta', C.titleAlign); set('--oa', C.ownAlign);
+  set('--ti', +C.italic ? 'italic' : 'normal'); set('--ob', +C.bold ? 700 : 400);
   sheets.forEach(draw);
   measure();
 }
@@ -377,13 +377,15 @@ function build() {
     const z = 1 + Math.floor((rnd() + 1) * 4); el.style.zIndex = z;
     img.alt = w.title || ''; img.loading = 'lazy'; img.draggable = false; img.src = src(w, 'w640');
     front.append(img);
-    const flip = make('div', '', {className: 'flip'}), back = make('div', '', {className: 'face back', inert: true});
-    const info = make('div', '', {className: 'info'}), line = make('div');
-    info.append(make('cite', w.title), line); back.append(info); flip.append(front, back); el.append(flip);
+    const back = make('div', '', {className: 'face back', inert: true}), line = make('div');
+    back.append(make('cite', w.title), line); el.append(front, back);
     el.tabIndex = 0;
-    const turn = on => {
-      el.classList.toggle('turned', on); back.inert = !on; front.inert = on;
+    let timer;
+    const turn = (on, hold) => {
+      clearTimeout(timer);
+      el.classList.toggle('turned', on); back.inert = !on;
       el.style.zIndex = on ? 20 : z;
+      if (on && !hold && C.backTime > 0) timer = setTimeout(turn, C.backTime * 1000, false);
     };
     el.onclick = e => { if (!e.target.closest('a')) turn(!el.classList.contains('turned')); };
     el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); } };
@@ -404,7 +406,7 @@ const owners = new Map(); // artwork id -> editions
 let ownersState = 'loading', mine = [];
 const short = a => a.slice(0, 5) + '…' + a.slice(-4);
 function label(s) {
-  const link = text => make('a', text, {href: 'https://verse.works/artworks/' + s.w.id, target: '_blank', rel: 'noopener'});
+  const link = text => make('a', text + ' \u2197\uFE0E', {href: 'https://verse.works/artworks/' + s.w.id, target: '_blank', rel: 'noopener'});
   if (ownersState === 'loading') return s.line.replaceChildren('…');
   if (ownersState === 'failed') return s.line.replaceChildren(link('View on Verse'));
   const names = (owners.get(s.w.id) || []).map(({owner: o}) => {
@@ -488,13 +490,17 @@ function admin() {
     el.onchange = () => { C[key] = el.value; apply(); if (key === 'order') { build(); stage.scrollTop = 0; } };
   };
   select('glowColor', 'Glow colour', 'Automatic follows the lights', [['auto','Automatic'],['#000','Black'],['#fff','White']]);
-  select('align', 'Text alignment', 'Back of card', [['left','Left'],['center','Centre'],['right','Right']]);
+  const sides = [['left','Left'],['center','Centre'],['right','Right']], onOff = [['1','On'],['0','Off']];
+  select('titleAlign', 'Title alignment', 'Back of card', sides);
+  select('italic', 'Title in italic', 'Back of card', onOff);
+  select('ownAlign', 'Owned / available alignment', 'Back of card', sides);
+  select('bold', 'Collector name in bold', 'Back of card', onOff);
   select('artistHolds', 'Works you still hold', 'What their back says', [['available','Available on Verse'],['name','Owned by you']]);
   $('#panel').lastChild.querySelector('select').addEventListener('change', () => sheets.forEach(label));
   const preview = make('select');
-  preview.append(make('option', 'Fronts', {value: ''}), make('option', 'Backs', {value: '1'}));
-  field('Preview', 'Turn every card while adjusting', preview, '');
-  preview.onchange = () => sheets.forEach(s => s.turn(!!preview.value));
+  preview.append(make('option', 'Images', {value: ''}), make('option', 'Text', {value: '1'}));
+  field('Preview', 'Show every text while adjusting', preview, '');
+  preview.onchange = () => sheets.forEach(s => s.turn(!!preview.value, true));
   panel.append(make('h3', 'Background'));
   for (const [key, name] of [['bgLight','Light mode'], ['bgDark','Dark mode']]) {
     const el = document.createElement('select');
