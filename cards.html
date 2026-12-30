@@ -29,7 +29,6 @@
   .back b{font-weight:var(--ob);font-style:var(--ns)}
   .back div a{font-style:var(--as)}
   .back .verse{font-weight:var(--vw);font-style:var(--vs)}
-  .back .arrow{font-family:-apple-system,'Segoe UI Symbol',Arial,sans-serif;font-style:normal}
   .back a{color:inherit}
   @media(prefers-reduced-motion:reduce){.front img,.back{transition:none}}
   .pulse{animation:breathe 3.733s cubic-bezier(.37,0,.63,1) infinite}
@@ -37,8 +36,11 @@
   .back{z-index:1}
   .back a{position:relative;padding:4cqw 0}
   .item:focus-visible{outline:2px solid #fff;outline-offset:3px}
-  .spin{display:inline-block;width:1.4em;height:1.4em;border:.16em solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
+  .dots i{font-style:normal;animation:dot 1.2s ease-in-out infinite}
+  .dots i:nth-child(2){animation-delay:.2s}
+  .dots i:nth-child(3){animation-delay:.4s}
+  @keyframes dot{0%,60%,100%{opacity:.2}30%{opacity:1}}
+  .back div{min-height:2lh}
   #msg{position:absolute;left:16px;top:8px;pointer-events:none;color:#888}
   #gear,#panel{position:absolute;z-index:30;background:#151515;color:#eee;border:1px solid #555}
   #gear{left:14px;bottom:14px;width:42px;height:42px;border-radius:50%;font-size:20px}
@@ -210,7 +212,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v28 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v29 · ${works.length} works, ${ids.size} series` : '';
   build();
   loadOwners();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
@@ -468,6 +470,11 @@ function myWallet(editions) {
   }
   return '';
 }
+function dots() {
+  const d = make('span', '', {className: 'dots', role: 'status', ariaLabel: 'Loading'});
+  d.append(make('i', '.'), make('i', '.'), make('i', '.'));
+  return d;
+}
 function label(s) {
   const id = s.art.id, editions = owners.get(id);
   const link = (...content) => {
@@ -476,7 +483,7 @@ function label(s) {
     return a;
   };
   if (!editions) {
-    s.line.replaceChildren(failed.has(id) ? link('Could not reach Verse') : make('span', '', {className: 'spin', role: 'status', ariaLabel: 'Loading'}));
+    s.line.replaceChildren(failed.has(id) ? link('Could not reach Verse') : dots());
     return;
   }
   const collected = editions.filter(e => !isMine(e));
@@ -486,7 +493,7 @@ function label(s) {
       const wallet = myWallet(editions);
       s.line.replaceChildren(...(wallet ? ['Owned by ', make('b', short(wallet))] : ['Owned']));
     }
-        else s.line.replaceChildren(link('Available on ', make('span', 'Verse', {className: 'verse'})));
+    else s.line.replaceChildren(link('Available on ', make('span', 'Verse', {className: 'verse'})));
     return;
   }
   if (!names.length) { s.line.replaceChildren('Owned'); return; }
