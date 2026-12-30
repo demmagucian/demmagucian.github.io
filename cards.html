@@ -25,12 +25,12 @@
   .back{background:none;container-type:inline-size;display:flex;flex-direction:column;justify-content:center;padding:8%;color:var(--fg);line-height:1.3;overflow-wrap:anywhere;opacity:0;filter:blur(6px);pointer-events:none;transition:opacity .9s ease,filter .9s ease}
   .turned .back{opacity:1;filter:none;pointer-events:auto}
   .back cite{font-size:calc(var(--ts)*1cqw);font-style:var(--ti);text-align:var(--ta);margin-bottom:6cqw;opacity:.75}
-  .back div{font-size:calc(var(--os)*1cqw);text-align:var(--oa)}
-  .back b{font-weight:var(--ob)}
+  .back div{font-weight:var(--ob);font-size:calc(var(--os)*1cqw);text-align:var(--oa)}
+  .back b{font-weight:inherit}
   .back a{color:inherit}
   @media(prefers-reduced-motion:reduce){.front img,.back{transition:none}}
   button.ic{position:absolute;border:0;background:none;padding:0;font:inherit;line-height:1;cursor:pointer;color:var(--fg);filter:drop-shadow(0 0 5px var(--card))}
-  .ic svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .ic svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1;stroke-linecap:round;stroke-linejoin:round}
   .pulse{animation:breathe 3.733s cubic-bezier(.37,0,.63,1) infinite}
   .back .ic{right:6cqw;bottom:6cqw;font-size:11cqw}
   .turned .front{pointer-events:none}
@@ -71,7 +71,7 @@ const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
   back: 5, flipTime: 900, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
-  textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', bold: 1, showSelf: 'name', font: '', minW: 135, maxW: 170, gap: 14,
+  textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', ownWeight: 500, loadBlur: 14, sharpen: 600, showSelf: 'name', font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000',
   stripeOn: 1, stripeSize: 60, stripeOpacity: 100, stripePos: 0, stripeLight: 'white', stripeDark: 'black'};
 const KNOBS = [ // [key, name, help, min, max, step]
@@ -95,6 +95,10 @@ const KNOBS = [ // [key, name, help, min, max, step]
   ['fade','Image fade','How far the image fades into white or black, %',0,100,1],
   ['titlePct','Title size','% of the card width',3,20,.5],
   ['ownPct','Owned / available size','% of the card width',3,20,.5],
+  ['ownWeight','Owned by boldness','100 thin, 900 black',100,900,50],
+  'Large view',
+  ['loadBlur','Loading blur','Blur while the large image loads, px',0,60,1],
+  ['sharpen','Sharpen time','How long the blur takes to clear, ms',0,2000,50],
   'Cards',
   ['edge','Edge','Line around each card, px',0,8,.5],
   ['glow','Glow size','Inner glow on the artworks, px',0,100,1],
@@ -207,7 +211,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v23 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v24 · ${works.length} works, ${ids.size} series` : '';
   build();
   loadOwners();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
@@ -266,7 +270,7 @@ function apply() {
   if (C.font) document.body.style.setProperty('--font', C.font);
   set('--keep', 1 - C.fade / 100); set('--ts', C.titlePct); set('--os', C.ownPct);
   set('--ta', C.titleAlign); set('--oa', C.ownAlign);
-  set('--ti', +C.italic ? 'italic' : 'normal'); set('--ob', +C.bold ? 700 : 400);
+  set('--ti', +C.italic ? 'italic' : 'normal'); set('--ob', C.ownWeight);
   sheets.forEach(draw);
   measure();
 }
@@ -460,13 +464,13 @@ function label(s) {
   const collected = editions.filter(e => !isMine(e));
   const names = [...new Set(collected.map(ownerName).filter(Boolean))];
   if (!collected.length) {
-    if (editions.length && C.showSelf === 'name') s.line.replaceChildren(link('Owned by ', make('b', C.artist)));
+    if (editions.length && C.showSelf === 'name') s.line.replaceChildren('Owned by ', make('b', C.artist));
     else s.line.replaceChildren(link('Available on Verse'));
     return;
   }
-  if (!names.length) { s.line.replaceChildren(link('Collected')); return; }
+  if (!names.length) { s.line.replaceChildren('Owned'); return; }
   const shown = names.slice(0, 2).flatMap((n, i) => i ? [', ', make('b', n)] : [make('b', n)]);
-  s.line.replaceChildren(link('Collected by ', ...shown, names.length > 2 ? ` +${names.length - 2}` : ''));
+  s.line.replaceChildren('Owned by ', ...shown, names.length > 2 ? ` +${names.length - 2}` : '');
 }
 
 const pending = new Map(), failed = new Set();
@@ -496,7 +500,7 @@ async function loadOwners() {
   }
   if (params.has('admin')) {
     const held = works.filter(w => (owners.get(w.id) || []).some(e => !isMine(e))).length;
-    msg.textContent += ` · collected ${held}/${works.length}` + (failed.size ? ` · ${failed.size} failed` : '');
+    msg.textContent += ` · owned ${held}/${works.length}` + (failed.size ? ` · ${failed.size} failed` : '');
   }
 }
 
@@ -510,13 +514,13 @@ function open(w) {
   const el = (tag, css) => { const x = doc.createElement(tag); x.style.cssText = css; return x; };
   const box = el('div', `position:fixed;inset:0;z-index:2147483647;background:${bg};display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:zoom-out;touch-action:none`);
   const portrait = Number(w.cover.aspectRatio) > 0 && Number(w.cover.aspectRatio) < 1;
-  const img = el('img', `display:block;width:${portrait ? '75vw' : '100vw'};height:100%;object-fit:contain;object-position:center;`);
-  const btn = el('button', `position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:2147483648;border:0;background:none;padding:10px;cursor:pointer;color:${fg};filter:drop-shadow(0 0 5px ${bg})`);
+  const img = el('img', `display:block;width:${portrait ? '75vw' : '100vw'};height:100%;object-fit:contain;object-position:center;filter:blur(${C.loadBlur}px);transition:filter ${C.sharpen}ms ease;`);
+  const btn = el('button', `position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:2147483648;border:0;background:none;padding:6px;cursor:pointer;color:${fg};filter:drop-shadow(0 0 5px ${bg})`);
   btn.setAttribute('aria-label', 'Close large view');
-  btn.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-6V4M14 10l6-6M4 10h6V4M10 10L4 4M20 14h-6v6M14 14l6 6M4 14h6v6M10 14l-6 6"/></svg>';
+  btn.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-6V4M14 10l6-6M4 10h6V4M10 10L4 4M20 14h-6v6M14 14l6 6M4 14h6v6M10 14l-6 6"/></svg>';
   img.alt = w.title || '';
   img.src = src(w, 'w640');
-  const wheel = el('span', 'position:fixed;left:18px;bottom:18px;width:20px;height:20px;border:2px solid;border-right-color:transparent;border-radius:50%');
+  const wheel = el('span', 'position:fixed;left:50%;top:50%;margin:-18px 0 0 -18px;width:36px;height:36px;box-sizing:border-box;border:2px solid;border-right-color:transparent;border-radius:50%;pointer-events:none;filter:drop-shadow(0 0 4px rgba(128,128,128,.9))');
   wheel.style.color = fg;
   box.append(img, btn, wheel); doc.body.append(box);
   wheel.animate([{transform: 'rotate(0)'}, {transform: 'rotate(360deg)'}], {duration: 800, iterations: Infinity});
@@ -530,24 +534,33 @@ function open(w) {
   (async () => {
     const template = w.cover.baseUrlTemplate;
     const original = template.replace('{{SIZE}}', 'source').replace('@{{FORMAT}}', '');
-    const candidates = [
-      {url: original, label: 'source'},
-      {url: src(w, 'w3840'), label: 'w3840'},
-      {url: src(w, 'w2400'), label: 'w2400'},
-      {url: src(w, 'w1400'), label: 'w1400'}
-    ];
+    // smallest size that fills this screen first, then the others, then the original upload
+    const view = doc.defaultView, need = Math.max(view.innerWidth, view.innerHeight) * (view.devicePixelRatio || 1);
+    const widths = [1280, 1400, 1920, 2048, 2400, 3840];
+    const order = [...widths.filter(x => x >= need), ...widths.filter(x => x < need).reverse()];
+    const candidates = [...order.map(x => ({url: src(w, 'w' + x), label: 'w' + x})), {url: original, label: 'source'}];
+    const missed = [];
     for (const candidate of candidates) {
       const full = new Image();
       full.decoding = 'async';
-      const ok = await new Promise(r => { full.onload = () => r(true); full.onerror = () => r(false); full.src = candidate.url; });
-      if (!ok) continue;
+      // a size that errors or stalls must not hold up the next one
+      const ok = await new Promise(r => {
+        const stall = setTimeout(r, candidate.label === 'source' ? 90000 : 12000, false);
+        const done = v => { clearTimeout(stall); r(v); };
+        full.onload = () => done(true); full.onerror = () => done(false); full.src = candidate.url;
+      });
+      if (!box.isConnected) return;
+      if (!ok) { missed.push(candidate.label); continue; }
       if (!full.naturalWidth || !full.naturalHeight) continue;
       if (!box.isConnected) return;
       img.src = full.currentSrc || full.src;
       wheel.remove();
-      if (params.has('admin')) msg.textContent = `expanded image: ${candidate.label}, ${full.naturalWidth} × ${full.naturalHeight}px`;
+      img.style.filter = 'none';
+      if (params.has('admin')) msg.textContent = `expanded image: ${candidate.label}, ${full.naturalWidth} × ${full.naturalHeight}px` + (missed.length ? ` (failed: ${missed.join(', ')})` : '');
       return;
     }
+    wheel.remove();
+    img.style.filter = 'none';
     if (params.has('admin')) msg.textContent = 'Original and high-resolution image variants failed to load: ' + template;
   })();
 }
@@ -602,7 +615,6 @@ function admin() {
   select('titleAlign', 'Title alignment', 'Back of card', sides);
   select('italic', 'Title in italic', 'Back of card', onOff);
   select('ownAlign', 'Owned / available alignment', 'Back of card', sides);
-  select('bold', 'Collector name in bold', 'Back of card', onOff);
   select('showSelf', 'Works you still hold', 'What their back says', [['available','Available on Verse'],['name','Owned by your username']]);
   $('#panel').lastChild.querySelector('select').addEventListener('change', () => sheets.forEach(label));
   const preview = make('select');
