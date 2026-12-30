@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Demma Guciàn — Artworks</title>
 <style>
+  @font-face{font-family:"Inter";src:url("fonts/Inter.ttf") format("truetype");font-weight:100 900;font-display:swap}
   *{box-sizing:border-box;touch-action:pan-y}
   html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
-  body{color:var(--fg);font:14px/1.5 var(--font,Georgia,serif);background:radial-gradient(120% 80% at 50% 30%,var(--a),var(--b))}
+  body{color:var(--fg);font:14px/1.5 var(--font,"Inter","Helvetica Neue",Helvetica,Arial,sans-serif);background:radial-gradient(120% 80% at 50% 30%,var(--a),var(--b))}
   body{background:var(--page,#000)!important}
   #stage{position:absolute;inset:0;z-index:0;isolation:isolate;overflow:hidden auto;overscroll-behavior:none;padding:var(--gap)}
   #grid{display:grid;align-items:center;gap:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
@@ -28,6 +29,28 @@
   .back b{font-weight:var(--ob)}
   .back a{color:inherit}
   @media(prefers-reduced-motion:reduce){.front img,.back{transition:none}}
+  button.ic{position:absolute;border:0;background:none;padding:0;font:inherit;line-height:1;cursor:pointer;color:var(--fg);filter:drop-shadow(0 0 5px var(--card))}
+  .ic svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .pulse{animation:breathe 3.733s cubic-bezier(.37,0,.63,1) infinite}
+  .back .ic{right:6cqw;bottom:6cqw;font-size:11cqw}
+  .back a b{font-weight:700}
+  .back a svg{display:inline-block;width:.8em;height:.8em;margin-left:.3em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #stage{transition:opacity .9s ease}
+  .viewing #stage{opacity:var(--gk)}
+  #viewer{position:absolute;inset:0;z-index:4;container-type:size;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity .9s ease,visibility .9s}
+  .viewing #viewer{opacity:1;visibility:visible}
+  #big{position:relative;width:min(100cqw,100cqh * var(--ar,.75));aspect-ratio:var(--ar,.75);container-type:inline-size;background:var(--card);color:var(--fg)}
+  #big img,#grad{position:absolute;inset:0;width:100%;height:100%}
+  #big img{object-fit:cover}
+  #big::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset var(--edge) 0 var(--ink),inset calc(-1 * var(--edge)) 0 var(--ink)}
+  #grad{background:linear-gradient(to top,color-mix(in srgb,var(--card) var(--fp),transparent),color-mix(in srgb,var(--card) calc(var(--fp) * .7),transparent) calc(var(--ge) * .5),transparent var(--ge));opacity:0;transition:opacity .9s ease;pointer-events:none}
+  #info{position:absolute;left:6%;right:18%;bottom:calc(var(--sp) * .7 + 4cqw);line-height:1.45;opacity:0;filter:blur(6px);transition:opacity .9s ease,filter .9s ease;pointer-events:none}
+  #info cite{display:block;font-size:calc(var(--it) * 1cqw);font-style:var(--ii);margin-bottom:1em}
+  #info p{margin:0 0 1em;font-size:calc(var(--is) * 1cqw);white-space:pre-line}
+  #info{text-align:var(--ia)}
+  .detail #grad,.detail #info{opacity:1;filter:none}
+  #close{left:4cqw;top:calc(var(--sp) * .7 + 4cqw);z-index:2;font-size:calc(var(--xs) * 1cqw)}
+  #plus{right:5cqw;bottom:calc(var(--sp) * .7 + 4cqw);z-index:2;font-size:calc(var(--ps) * 1cqw);font-weight:300}
   .item:focus-visible{outline:2px solid #fff;outline-offset:3px}
   #msg{position:absolute;left:16px;top:8px;pointer-events:none;color:#888}
   #gear,#panel{position:absolute;z-index:30;background:#151515;color:#eee;border:1px solid #555}
@@ -52,6 +75,13 @@
 <body>
 <div id="stage"><div id="grid"></div></div>
 <div id="loader" role="status"><span>loading…</span></div>
+<div id="viewer"><figure id="big" style="margin:0"><img alt=""><div id="grad"></div>
+<div id="info"><cite></cite><p>Manual digital compositing, layering, blending and masking on JPEG file.</p><p>6144 x 8192px;
+IPFS;
+ERC-721;
+Ethereum Blockchain.</p></div>
+<button id="close" class="ic" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+<button id="plus" class="ic pulse" aria-label="Details"><svg viewBox="0 0 24 24" style="stroke-width:2.4;overflow:visible"><path d="M12 1v22M1 12h22"/></svg></button></figure></div>
 <div id="msg"></div>
 <div id="fades" aria-hidden="true" hidden><div></div><div></div></div>
 <button id="gear" hidden>⚙</button>
@@ -61,7 +91,7 @@ const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
   back: 5, flipTime: 900, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
-  textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', bold: 1, artistHolds: 'available', font: '', minW: 135, maxW: 170, gap: 14,
+  textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', bold: 1, gridFade: 90, xSize: 5, plusSize: 8, gradExt: 55, infoTitle: 3.5, infoSize: 2.6, infoAlign: 'left', infoItalic: 1, artistHolds: 'available', font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000',
   stripeOn: 1, stripeSize: 60, stripeOpacity: 100, stripePos: 0, stripeLight: 'white', stripeDark: 'black'};
 const KNOBS = [ // [key, name, help, min, max, step]
@@ -85,6 +115,13 @@ const KNOBS = [ // [key, name, help, min, max, step]
   ['fade','Image fade','How far the image fades into white or black, %',0,100,1],
   ['titlePct','Title size','% of the card width',3,20,.5],
   ['ownPct','Owned / available size','% of the card width',3,20,.5],
+  'Large view',
+  ['gridFade','Grid fade','How far the grid disappears behind, %',0,100,1],
+  ['xSize','Close (X) size','% of the image width',2,15,.5],
+  ['plusSize','Plus size','% of the image width',3,20,.5],
+  ['gradExt','Fade height','How far up from the bottom, %',10,100,1],
+  ['infoTitle','Details title size','% of the image width',1,10,.1],
+  ['infoSize','Details text size','% of the image width',1,8,.1],
   'Cards',
   ['edge','Edge','Line around each card, px',0,8,.5],
   ['glow','Glow size','Inner glow on the artworks, px',0,100,1],
@@ -114,6 +151,8 @@ function stripe(dark) {
     const tail = [[0, 1 - k], ...stops].reverse().map(([y, a]) => `rgba(0,0,0,${a}) calc(100% - ${y}px)`);
     mask = `linear-gradient(to bottom, ${head.concat(tail).join(', ')})`;
   }
+  const bm = $('#big img').style;
+  bm.setProperty('-webkit-mask-image', mask); bm.setProperty('mask-image', mask);
   const st = $('#stage').style;
   st.setProperty('-webkit-mask-image', mask); st.setProperty('mask-image', mask);
 }
@@ -197,7 +236,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v19 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v20 · ${works.length} works, ${ids.size} series` : '';
   build();
   loadOwners();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
@@ -257,6 +296,10 @@ function apply() {
   set('--keep', 1 - C.fade / 100); set('--ts', C.titlePct); set('--os', C.ownPct);
   set('--ta', C.titleAlign); set('--oa', C.ownAlign);
   set('--ti', +C.italic ? 'italic' : 'normal'); set('--ob', +C.bold ? 700 : 400);
+  set('--gk', 1 - C.gridFade / 100); set('--fp', C.fade + '%'); set('--ge', C.gradExt + '%');
+  set('--xs', C.xSize); set('--ps', C.plusSize); set('--it', C.infoTitle); set('--is', C.infoSize);
+  set('--ia', C.infoAlign); set('--ii', +C.infoItalic ? 'italic' : 'normal');
+  set('--sp', (+C.stripeOn ? +C.stripeSize + +C.stripePos : 0) + 'px');
   sheets.forEach(draw);
   measure();
 }
@@ -378,7 +421,9 @@ function build() {
     img.alt = w.title || ''; img.loading = 'lazy'; img.draggable = false; img.src = src(w, 'w640');
     front.append(img);
     const back = make('div', '', {className: 'face back', inert: true}), line = make('div');
-    back.append(make('cite', w.title), line); el.append(front, back);
+    const grow = make('button', '', {className: 'ic pulse', ariaLabel: 'Expand'});
+    grow.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-6 6M10 20H4v-6M4 20l6-6"/></svg>';
+    back.append(make('cite', w.title), line, grow); el.append(front, back);
     el.tabIndex = 0;
     let timer;
     const turn = (on, hold) => {
@@ -387,8 +432,9 @@ function build() {
       el.style.zIndex = on ? 20 : z;
       if (on && !hold && C.backTime > 0) timer = setTimeout(turn, C.backTime * 1000, false);
     };
-    el.onclick = e => { if (!e.target.closest('a')) turn(!el.classList.contains('turned')); };
+    el.onclick = e => { if (!e.target.closest('a,button')) turn(!el.classList.contains('turned')); };
     el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); } };
+    grow.onclick = () => { turn(false); open(w); };
     const s = {el, w, line, turn, front, casts: [], z, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
     const raise = on => { if (still.matches) return; s.up = on ? C.lift : 0; wake(s); };
     el.onpointerenter = () => raise(true);
@@ -403,12 +449,19 @@ function build() {
 
 // Who holds each work
 const owners = new Map(); // artwork id -> editions
-let ownersState = 'loading', mine = [];
+let ownersState = 'loading', mine = [], ownerSample = 'Not loaded yet';
 const short = a => a.slice(0, 5) + '…' + a.slice(-4);
 function label(s) {
-  const link = text => make('a', text + ' \u2197\uFE0E', {href: 'https://verse.works/artworks/' + s.w.id, target: '_blank', rel: 'noopener'});
+  const e = (owners.get(s.w.id) || [])[0];
+  const uuid = String(s.w.id).match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0] || s.w.id;
+  const href = e?.tokenId && e.contractInfo ? `https://verse.works/items/${e.contractInfo.chain.toLowerCase()}/${e.contractInfo.contractAddress}/${e.tokenId}` : 'https://verse.works/artworks/' + uuid;
+  const link = text => {
+    const a = make('a', '', {href, target: '_blank', rel: 'noopener'});
+    a.innerHTML = text + ' <b>Verse</b><svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg>';
+    return a;
+  };
   if (ownersState === 'loading') return s.line.replaceChildren('…');
-  if (ownersState === 'failed') return s.line.replaceChildren(link('View on Verse'));
+  if (ownersState === 'failed') return s.line.replaceChildren(link('View on'));
   const names = (owners.get(s.w.id) || []).map(({owner: o}) => {
     const u = o.owner, address = o.blockchainAddress?.address || u?.linkedWallets?.[0]?.address;
     const own = u?.username === C.artist || (address && mine.includes(address.toLowerCase()));
@@ -416,26 +469,23 @@ function label(s) {
     return u?.username || o.blockchainAddress?.ensName || (address ? short(address) : '');
   }).filter(Boolean);
   if (names.length) s.line.replaceChildren('Owned by ', make('b', names[0]));
-  else s.line.replaceChildren(link('Available on Verse'));
+  else s.line.replaceChildren(link('Available on'));
 }
 async function loadOwners() {
   try {
     mine = (await gql(`query($u: String!) { userByUsername(username: $u) { linkedWallets { address } } }`, {u: C.artist}))
       .userByUsername?.linkedWallets.map(x => x.address.toLowerCase()) || [];
-    for (let i = 0; i < works.length; i += 50) {
-      let after = null;
-      do {
-        const page = (await gql(`query($a: [ID!], $after: Cursor) {
-          assetsPage(filter: {artworkIds: $a, assetType: EDITION}, first: 100, after: $after) {
-            pageInfo { endCursor hasNextPage }
-            nodes { asset { ... on Edition { artworkId editionNumber status owner {
-              ... on UserEditionOwner { owner { username linkedWallets { address } } }
-              ... on BlockchainAddressEditionOwner { blockchainAddress { address ensName } } } } } } } }`,
-          {a: works.slice(i, i + 50).map(w => w.id), after})).assetsPage;
-        for (const {asset: e} of page.nodes) if (e.owner && e.status !== 'BURNED')
-          owners.set(e.artworkId, [...(owners.get(e.artworkId) || []), e].sort((a, b) => a.editionNumber - b.editionNumber));
-        after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-      } while (after);
+    for (let i = 0; i < works.length; i += 10) {
+      const part = works.slice(i, i + 10);
+      const query = '{' + part.map((w, n) => `e${n}: editionByNumber(artworkId: ${JSON.stringify(w.id)}, editionNumber: "1") {
+        tokenId status contractInfo { chain contractAddress }
+        owner { __typename ... on UserEditionOwner { owner { username linkedWallets { address } } }
+          ... on BlockchainAddressEditionOwner { blockchainAddress { address ensName } } } }`).join(' ') + '}';
+      await wait(250);
+      const res = await (await fetch('https://api.verse.works/query', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query})})).json();
+      if (!res.data) throw new Error(res.errors?.[0]?.message || 'no data');
+      part.forEach((w, n) => { const e = res.data['e' + n]; if (e?.owner) owners.set(w.id, [e]); });
+      if (params.has('admin') && !i) ownerSample = JSON.stringify(res, null, 1).slice(0, 2500);
     }
     ownersState = 'ready';
   } catch (e) {
@@ -444,6 +494,29 @@ async function loadOwners() {
   }
   sheets.forEach(label);
 }
+
+// Large view
+let shown, hideInfo;
+const viewer = $('#viewer');
+function open(w) {
+  shown = w;
+  const img = $('#big img');
+  $('#big').style.setProperty('--ar', w.cover.aspectRatio || .75);
+  img.src = src(w, 'w640'); img.alt = w.title || '';
+  const full = new Image(); full.src = src(w, 'w1920');
+  full.decode().then(() => { if (shown === w) img.src = full.src; }, () => {});
+  $('#info cite').textContent = w.title;
+  document.body.classList.add('viewing');
+}
+function shut() { shown = null; clearTimeout(hideInfo); document.body.classList.remove('viewing', 'detail'); }
+viewer.onclick = e => { if (e.target === viewer) shut(); };
+$('#close').onclick = shut;
+$('#plus').onclick = () => {
+  clearTimeout(hideInfo);
+  document.body.classList.add('detail');
+  if (C.backTime > 0) hideInfo = setTimeout(() => document.body.classList.remove('detail'), C.backTime * 1000);
+};
+addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
 
 const make = (tag, text, props) => Object.assign(document.createElement(tag), {textContent: text || ''}, props);
 addEventListener('gesturestart', e => e.preventDefault());
@@ -501,6 +574,12 @@ function admin() {
   preview.append(make('option', 'Images', {value: ''}), make('option', 'Text', {value: '1'}));
   field('Preview', 'Show every text while adjusting', preview, '');
   preview.onchange = () => sheets.forEach(s => s.turn(!!preview.value, true));
+  select('infoAlign', 'Details alignment', 'Large view', sides);
+  select('infoItalic', 'Details title in italic', 'Large view', onOff);
+  const check = make('button', 'Show owner data from Verse'), raw = make('pre');
+  raw.style.cssText = 'white-space:pre-wrap;font-size:10px;user-select:text;-webkit-user-select:text';
+  check.onclick = () => raw.textContent = ownerSample;
+  panel.append(check, raw);
   panel.append(make('h3', 'Background'));
   for (const [key, name] of [['bgLight','Light mode'], ['bgDark','Dark mode']]) {
     const el = document.createElement('select');
