@@ -50,7 +50,7 @@
 const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
-  dissolve: 1200, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
+  dissolve: 1200, stagger: 250, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
   font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000',
   stripeOn: 1, stripeSize: 60, stripeOpacity: 100, stripePos: 0, stripeLight: 'white', stripeDark: 'black'};
@@ -72,6 +72,7 @@ const KNOBS = [ // [key, name, help, min, max, step]
   ['flutter','Scroll flutter','Movement while scrolling',0,100,1],
   'Tap',
   ['dissolve','Dissolve','How long one artwork takes to become another, ms',200,4000,100],
+  ['stagger','One by one','Pause between changes after a pull, ms',0,1500,50],
   ['press','Press','Dip of the sheet when tapped',0,100,1],
   'Cards',
   ['edge','Edge','Line around each card, px',0,8,.5],
@@ -185,7 +186,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v31 · ${works.length} works, ${Math.ceil(works.length / 2)} on screen` : '';
+  msg.textContent = params.has('admin') ? note || `v32 · ${works.length} works, ${Math.ceil(works.length / 2)} on screen` : '';
   build();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
   const first = sheets.filter(s => s.el.offsetTop < innerHeight).map(s => s.el.querySelector('img'));
@@ -208,15 +209,40 @@ function preload() {
   });
 }
 
-// No rubber band: a drag that would pull the grid past its first or last row is ignored
-let touchY = 0;
+// Pull past the first or last row: the grid follows at half the finger's speed,
+// springs back on release, then the artworks in view change one by one
+let touchY = 0, pull = 0, shuffling = false;
+const slide = () => { $('#grid').style.transform = pull ? `translateY(${pull}px)` : ''; };
 document.addEventListener('touchstart', e => { touchY = e.touches[0].clientY; }, {passive: true});
 document.addEventListener('touchmove', e => {
   const st = e.target.closest && e.target.closest('#stage');
   if (!st || e.touches.length > 1) return;
   const y = e.touches[0].clientY, dy = y - touchY; touchY = y;
-  if ((dy > 0 && st.scrollTop <= 0) || (dy < 0 && st.scrollTop + st.clientHeight >= st.scrollHeight - 1)) e.preventDefault();
+  const top = st.scrollTop <= 0, bottom = st.scrollTop + st.clientHeight >= st.scrollHeight - 1;
+  if (!pull && !(dy > 0 && top) && !(dy < 0 && bottom)) return;
+  if (e.cancelable) e.preventDefault();
+  const next = pull + dy * .5;
+  pull = pull && Math.sign(next) !== Math.sign(pull) ? 0 : next;
+  slide();
 }, {passive: false});
+const release = () => {
+  if (!pull) return;
+  const from = pull, far = Math.abs(pull) >= 30; // a nudge changes nothing
+  pull = 0; slide();
+  const back = $('#grid').animate([{transform: `translateY(${from}px)`}, {transform: 'none'}], {duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)'});
+  if (far) back.finished.then(shuffle);
+};
+document.addEventListener('touchend', release);
+document.addEventListener('touchcancel', release);
+
+async function shuffle() {
+  if (shuffling) return;
+  shuffling = true;
+  const view = $('#stage');
+  const seen = sheets.filter(s => s.el.offsetTop + s.el.offsetHeight > view.scrollTop && s.el.offsetTop < view.scrollTop + view.clientHeight);
+  for (const s of mix(seen)) { swap(s); await wait(C.stagger); }
+  shuffling = false;
+}
 
 const reveal = () => $('#loader').classList.add('done');
 const src = (w, size) => w.cover.baseUrlTemplate.replace('{{SIZE}}', size).replace('{{FORMAT}}', 'webp');
