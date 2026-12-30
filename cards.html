@@ -486,7 +486,7 @@ function label(s) {
       const wallet = myWallet(editions);
       s.line.replaceChildren(...(wallet ? ['Owned by ', make('b', short(wallet))] : ['Owned']));
     }
-    else s.line.replaceChildren(link('Available on ', make('span', 'Verse', {className: 'verse'}), '\u00a0', make('span', '\u2197\uFE0E', {className: 'arrow'})));
+        else s.line.replaceChildren(link('Available on ', make('span', 'Verse', {className: 'verse'})));
     return;
   }
   if (!names.length) { s.line.replaceChildren('Owned'); return; }
