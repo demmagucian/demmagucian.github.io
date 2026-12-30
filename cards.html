@@ -32,8 +32,8 @@
   #fades div:first-child{top:0}
   #fades div:last-child{bottom:0}
   #loader{position:fixed;inset:0;z-index:20;display:grid;align-content:start;gap:var(--gap);padding:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,1fr));overflow:hidden;background:var(--page,#000);color:#fff;transition:opacity 1.3s cubic-bezier(.4,0,.2,1),visibility 0s 1.3s}
-  #loader i{aspect-ratio:.75;background:linear-gradient(105deg,transparent 35%,color-mix(in srgb,currentColor 9%,transparent) 50%,transparent 65%) 0 0/300% 100%,color-mix(in srgb,currentColor 9%,transparent);animation:shimmer 1.6s linear infinite}
-  @keyframes shimmer{from{background-position:100% 0,0 0}to{background-position:0 0,0 0}}
+    #loader i{aspect-ratio:.75;background:linear-gradient(180deg,transparent 35%,color-mix(in srgb,currentColor 9%,transparent) 50%,transparent 65%) 0 0/100% 300%,color-mix(in srgb,currentColor 9%,transparent);animation:shimmer 1.6s linear infinite}
+  @keyframes shimmer{from{background-position:0 100%,0 0}to{background-position:0 0,0 0}}
   #loader.done{opacity:0;visibility:hidden;pointer-events:none}
   #grid{transition:opacity 1s}
   body.loading #grid{opacity:0}
