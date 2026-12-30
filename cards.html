@@ -31,17 +31,18 @@
   #fades div{position:fixed;left:0;right:0;z-index:5;pointer-events:none}
   #fades div:first-child{top:0}
   #fades div:last-child{bottom:0}
-  #loader{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:var(--page,#000);color:#fff;font-family:var(--font,Inter,Helvetica,Arial,sans-serif);font-weight:500;font-size:clamp(.88rem,1.76vw,1.056rem);letter-spacing:-.025em;transition:opacity 1.3s cubic-bezier(.4,0,.2,1),visibility 0s 1.3s}
-  #loader span{opacity:0;text-shadow:0 0 6px currentColor}
-  #loader.fontok span{animation:breathe 3.733s cubic-bezier(.37,0,.63,1) infinite}
-  @keyframes breathe{0%,100%{opacity:1;transform:scale(1.03)}50%{opacity:.56;transform:scale(.98)}}
+  #loader{position:fixed;inset:0;z-index:20;display:grid;align-content:start;gap:var(--gap);padding:var(--gap);grid-template-columns:repeat(var(--cols),minmax(0,1fr));overflow:hidden;background:var(--page,#000);color:#fff;transition:opacity 1.3s cubic-bezier(.4,0,.2,1),visibility 0s 1.3s}
+  #loader i{aspect-ratio:.75;background:linear-gradient(105deg,transparent 35%,color-mix(in srgb,currentColor 9%,transparent) 50%,transparent 65%) 0 0/300% 100%,color-mix(in srgb,currentColor 9%,transparent);animation:shimmer 1.6s linear infinite}
+  @keyframes shimmer{from{background-position:100% 0,0 0}to{background-position:0 0,0 0}}
   #loader.done{opacity:0;visibility:hidden;pointer-events:none}
-  @media(prefers-reduced-motion:reduce){#loader.fontok span{animation:none;opacity:1}}
+  #grid{transition:opacity 1s}
+  body.loading #grid{opacity:0}
+  @media(prefers-reduced-motion:reduce){#loader i{animation:none}}
 </style>
 </head>
-<body>
+<body class="loading">
 <div id="stage"><div id="grid"></div></div>
-<div id="loader" role="status"><span>loading…</span></div>
+<div id="loader" role="status" aria-label="Loading"></div>
 <div id="msg"></div>
 <div id="fades" aria-hidden="true" hidden><div></div><div></div></div>
 <button id="gear" hidden>⚙</button>
@@ -50,7 +51,7 @@
 const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
-  dissolve: 1200, stagger: 250, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
+  dissolve: 1200, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
   font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000',
   stripeOn: 1, stripeSize: 60, stripeOpacity: 100, stripePos: 0, stripeLight: 'white', stripeDark: 'black'};
@@ -72,7 +73,6 @@ const KNOBS = [ // [key, name, help, min, max, step]
   ['flutter','Scroll flutter','Movement while scrolling',0,100,1],
   'Tap',
   ['dissolve','Dissolve','How long one artwork takes to become another, ms',200,4000,100],
-  ['stagger','One by one','Pause between changes after a pull, ms',0,1500,50],
   ['press','Press','Dip of the sheet when tapped',0,100,1],
   'Cards',
   ['edge','Edge','Line around each card, px',0,8,.5],
@@ -186,7 +186,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v33 · ${works.length} works, ${Math.ceil(works.length / 2)} on screen` : '';
+  msg.textContent = params.has('admin') ? note || `v34 · ${works.length} works, ${Math.ceil(works.length / 2)} on screen` : '';
   build();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
   const first = sheets.filter(s => s.el.offsetTop < innerHeight).map(s => s.el.querySelector('img'));
@@ -194,7 +194,6 @@ async function load() {
   await Promise.race([wait(20000), Promise.all(first.map(i => i.decode().catch(() => {})))]);
   reveal();
   preload();
-  if (parent !== window) parent.postMessage('cards-ready', location.origin);
 }
 
 // Fetch the remaining pictures ahead of the visitor, top to bottom, six at a time
@@ -209,32 +208,14 @@ function preload() {
   });
 }
 
-// Scrolling and its elastic ends are the browser's own. We only notice a drag that
-// started at the first or last row and pulled further, and change the artworks after release
-let start = null;
-document.addEventListener('touchstart', e => {
-  const st = e.target.closest && e.target.closest('#stage');
-  start = st && e.touches.length === 1 ? {y: e.touches[0].clientY,
-    top: st.scrollTop <= 1, bottom: st.scrollTop + st.clientHeight >= st.scrollHeight - 2} : null;
-}, {passive: true});
-document.addEventListener('touchend', e => {
-  if (!start) return;
-  const dy = e.changedTouches[0].clientY - start.y;
-  if ((start.top && dy > 60) || (start.bottom && dy < -60)) wait(450).then(shuffle); // let the spring settle
-  start = null;
-});
-
-let shuffling = false;
-async function shuffle() {
-  if (shuffling) return;
-  shuffling = true;
-  const view = $('#stage');
-  const seen = sheets.filter(s => { const r = s.el.getBoundingClientRect(); return r.bottom > 0 && r.top < view.clientHeight; });
-  for (const s of mix(seen)) { swap(s); await wait(C.stagger); }
-  shuffling = false;
+const reveal = () => { document.body.classList.remove('loading'); $('#loader').classList.add('done'); };
+// enough blank sheets to fill the screen, in the same columns as the artworks
+function skeleton() {
+  const box = $('#loader');
+  if (box.classList.contains('done')) return;
+  const cols = columns(), rows = Math.ceil(innerHeight / (Math.max(1, stage.clientWidth / cols) / .75)) || 1;
+  box.replaceChildren(...Array.from({length: cols * Math.min(rows, 12)}, () => document.createElement('i')));
 }
-
-const reveal = () => $('#loader').classList.add('done');
 const src = (w, size) => w.cover.baseUrlTemplate.replace('{{SIZE}}', size).replace('{{FORMAT}}', 'webp');
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -258,8 +239,10 @@ function apply() {
   set('--edge', C.edge + 'px'); set('--gsize', C.glow + 'px'); set('--ga', C.glowA + '%');
   set('--glow', C.glowColor === 'auto' ? (isDark ? '#fff' : '#000') : C.glowColor);
   if (C.font) document.body.style.setProperty('--font', C.font);
+  fit();
   sheets.forEach(draw);
   measure();
+  skeleton();
 }
 addEventListener('resize', apply);
 media.addEventListener('change', apply);
@@ -384,40 +367,62 @@ async function swap(s) {
   const next = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
   const img = picture(next), old = s.img;
   const ok = img.complete ? img.naturalWidth > 0 : await new Promise(r => { img.onload = () => r(true); img.onerror = () => r(false); });
-  if (!ok) { pool.push(next); s.busy = false; return; }
+  if (!ok) { pool.push(next); if (s.gone) pool.push(s.art); s.busy = false; return; }
   img.style.cssText = 'position:absolute;inset:0';
   old.after(img);
   await img.animate([{opacity: 0}, {opacity: 1}], {duration: still.matches ? 0 : C.dissolve, easing: 'ease-in-out'}).finished;
   img.style.cssText = '';
   old.remove();
+  if (s.gone) { pool.push(s.art, next); return; }
   pool.push(s.art);
   s.art = next; s.img = img; s.el.setAttribute('aria-label', 'Change artwork: ' + (next.title || ''));
   s.busy = false;
 }
 
+// Half of the works, cut down to whole rows
+function onScreen() {
+  const cols = columns(), half = Math.ceil(works.length / 2);
+  return Math.max(Math.min(cols, works.length), Math.floor(half / cols) * cols);
+}
+function sheet(w, slot) {
+  const el = make('div', '', {className: 'item', tabIndex: 0});
+  const front = make('div', '', {className: 'face front'});
+  const img = picture(w);
+  // the sheet keeps its place on the table whatever it shows
+  const rnd = seeded('sheet ' + slot);
+  el.style.aspectRatio = w.cover.aspectRatio || .8;
+  el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Change artwork: ' + (w.title || ''));
+  const z = 1 + Math.floor((rnd() + 1) * 4); el.style.zIndex = z;
+  img.loading = 'lazy';
+  front.append(img); el.append(front);
+  const s = {el, art: w, img, front, casts: [], busy: false, z, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
+  const raise = on => { if (still.matches) return; s.up = on ? C.lift : 0; wake(s); };
+  el.onpointerenter = () => raise(true);
+  el.onpointerleave = el.onpointercancel = () => raise(false);
+  el.onclick = () => swap(s);
+  el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swap(s); } };
+  return s;
+}
+// Rows stay full when the number of columns changes (rotation, resize, settings)
+function fit() {
+  if (!sheets.length) return;
+  const want = onScreen();
+  while (sheets.length > want) {
+    const s = sheets.pop();
+    s.gone = true; moving.delete(s); s.el.remove();
+    if (!s.busy) pool.push(s.art);
+  }
+  while (sheets.length < want && pool.length) {
+    const s = sheet(pool.splice(Math.floor(Math.random() * pool.length), 1)[0], sheets.length);
+    s.img.loading = 'eager';
+    sheets.push(s); grid.append(s.el);
+  }
+}
 function build() {
-  const list = mix([...works]), half = Math.ceil(list.length / 2);
-  pool = list.slice(half);
+  const list = mix([...works]), count = onScreen();
+  pool = list.slice(count);
   moving.clear();
-  sheets = list.slice(0, half).map((w, slot) => {
-    const el = make('div', '', {className: 'item', tabIndex: 0});
-    const front = make('div', '', {className: 'face front'});
-    const img = picture(w);
-    // the sheet keeps its place on the table whatever it shows
-    const rnd = seeded('sheet ' + slot);
-    el.style.aspectRatio = w.cover.aspectRatio || .8;
-    el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Change artwork: ' + (w.title || ''));
-    const z = 1 + Math.floor((rnd() + 1) * 4); el.style.zIndex = z;
-    img.loading = 'lazy';
-    front.append(img); el.append(front);
-    const s = {el, art: w, img, front, casts: [], busy: false, z, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
-    const raise = on => { if (still.matches) return; s.up = on ? C.lift : 0; wake(s); };
-    el.onpointerenter = () => raise(true);
-    el.onpointerleave = el.onpointercancel = () => raise(false);
-    el.onclick = () => swap(s);
-    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swap(s); } };
-    return s;
-  });
+  sheets = list.slice(0, count).map(sheet);
   grid.replaceChildren(...sheets.map(s => s.el));
   sheets.forEach(draw);
   measure();
@@ -532,9 +537,8 @@ function admin() {
   } catch {}
   paint(); apply();
   follow();
-  const pulse = () => $('#loader').classList.add('fontok');
-  setTimeout(pulse, 2500);
-  fonts().then(() => document.fonts.load('500 1em Inter')).then(pulse, pulse);
+  fonts().catch(() => {});
+  if (parent !== window) parent.postMessage('cards-ready', location.origin);
   if (params.has('admin')) admin();
   await load();
 })().catch(e => (reveal(), msg).textContent = 'Could not load: ' + e.message);
