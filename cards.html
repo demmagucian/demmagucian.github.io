@@ -18,29 +18,7 @@
   .face img{display:block;width:100%;height:100%;object-fit:cover}
   .front::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 var(--edge) var(--ink),inset 0 0 var(--gsize) color-mix(in srgb,var(--glow) var(--ga),transparent)}
   .item{cursor:pointer}
-  .front{transition:background-color .9s}
-  .front img{transition:opacity .9s ease}
-  .turned .front{background:var(--card)}
-  .turned .front img{opacity:var(--keep)}
-  .back{background:none;container-type:inline-size;display:flex;flex-direction:column;justify-content:center;padding:8%;color:var(--fg);line-height:1.3;overflow-wrap:anywhere;opacity:0;filter:blur(6px);pointer-events:none;transition:opacity .9s ease,filter .9s ease}
-  .turned .back{opacity:1;filter:none;pointer-events:auto}
-  .back cite{font-size:calc(var(--ts)*1cqw);font-style:var(--ti);text-align:var(--ta);margin-bottom:6cqw;font-weight:400;opacity:var(--to)}
-  .back div{font-weight:400;opacity:var(--oo);font-size:calc(var(--os)*1cqw);text-align:var(--oa)}
-  .back b{font-weight:var(--ob);font-style:var(--ns)}
-  .back div a{font-style:var(--as)}
-  .back .verse{font-weight:var(--vw);font-style:var(--vs)}
-  .back a{color:inherit}
-  @media(prefers-reduced-motion:reduce){.front img,.back{transition:none}}
-  .pulse{animation:breathe 3.733s cubic-bezier(.37,0,.63,1) infinite}
-  .turned .front{pointer-events:none}
-  .back{z-index:1}
-  .back a{position:relative;padding:4cqw 0}
   .item:focus-visible{outline:2px solid #fff;outline-offset:3px}
-  .dots i{font-style:normal;animation:dot 1.2s ease-in-out infinite}
-  .dots i:nth-child(2){animation-delay:.2s}
-  .dots i:nth-child(3){animation-delay:.4s}
-  @keyframes dot{0%,60%,100%{opacity:.2}30%{opacity:1}}
-  .back div{min-height:2lh}
   #msg{position:absolute;left:16px;top:8px;pointer-events:none;color:#888}
   #gear,#panel{position:absolute;z-index:30;background:#151515;color:#eee;border:1px solid #555}
   #gear{left:14px;bottom:14px;width:42px;height:42px;border-radius:50%;font-size:20px}
@@ -72,8 +50,8 @@
 const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
-  back: 5, flipTime: 900, dotsTime: 1200, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
-  textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', ownWeight: 500, nameStyle: 'normal', availStyle: 'normal', verseStyle: 'regular', wallet: '', titleA: 75, ownA: 100,  showSelf: 'name', font: '', minW: 135, maxW: 170, gap: 14,
+  dissolve: 1200, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
+  font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000',
   stripeOn: 1, stripeSize: 60, stripeOpacity: 100, stripePos: 0, stripeLight: 'white', stripeDark: 'black'};
 const KNOBS = [ // [key, name, help, min, max, step]
@@ -92,15 +70,9 @@ const KNOBS = [ // [key, name, help, min, max, step]
   ['lift','Lift','Rise under hover or touch, px',0,40,1],
   ['settle','Settle','Higher stops sooner',5,100,1],
   ['flutter','Scroll flutter','Movement while scrolling',0,100,1],
-  'Back of card',
-  ['backTime','Back to image after','Seconds; 0 waits for a second tap',0,30,1],
-  ['fade','Image fade','How far the image fades into white or black, %',0,100,1],
-  ['titlePct','Title size','% of the card width',3,20,.5],
-  ['ownPct','Owned / available size','% of the card width',3,20,.5],
-  ['dotsTime','Dots time','How long the … shows before the owner fades in, ms',0,4000,100],
-  ['ownWeight','Collector boldness','Name or wallet only, 100 thin, 900 black',100,900,50],
-  ['titleA','Title opacity','%',0,100,1],
-  ['ownA','Owner opacity','Owned by and Available on Verse, %',0,100,1],
+  'Tap',
+  ['dissolve','Dissolve','How long one artwork takes to become another, ms',200,4000,100],
+  ['press','Press','Dip of the sheet when tapped',0,100,1],
   'Cards',
   ['edge','Edge','Line around each card, px',0,8,.5],
   ['glow','Glow size','Inner glow on the artworks, px',0,100,1],
@@ -213,9 +185,8 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v30 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v31 · ${works.length} works, ${Math.ceil(works.length / 2)} on screen` : '';
   build();
-  loadOwners();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
   const first = sheets.filter(s => s.el.offsetTop < innerHeight).map(s => s.el.querySelector('img'));
   first.forEach(i => i.loading = 'eager');
@@ -231,7 +202,10 @@ function preload() {
   const next = async () => {
     for (let img; (img = queue.shift());) { img.loading = 'eager'; await img.decode().catch(() => {}); }
   };
-  for (let i = 0; i < 6; i++) next();
+  // then the waiting half, so a tap answers without delay
+  Promise.all(Array.from({length: 6}, next)).then(async () => {
+    for (const w of [...pool]) await picture(w).decode().catch(() => {});
+  });
 }
 
 // No rubber band: a drag that would pull the grid past its first or last row is ignored
@@ -264,18 +238,10 @@ function apply() {
   root.setProperty('--gap', C.gap + 'px');
   root.setProperty('--sh', C.shadow / 100);
   const set = (k, v) => root.setProperty(k, v);
-  set('--card', isDark ? '#000' : '#fff'); set('--ink', isDark ? '#fff' : '#000');
+  set('--ink', isDark ? '#fff' : '#000');
   set('--edge', C.edge + 'px'); set('--gsize', C.glow + 'px'); set('--ga', C.glowA + '%');
   set('--glow', C.glowColor === 'auto' ? (isDark ? '#fff' : '#000') : C.glowColor);
-  set('--ts', C.textSize + 'px'); set('--tx', C.textX + '%'); set('--ty', C.textY + '%');
-  set('--tw', C.textW + '%'); set('--align', C.align);
   if (C.font) document.body.style.setProperty('--font', C.font);
-  set('--keep', 1 - C.fade / 100); set('--ts', C.titlePct); set('--os', C.ownPct);
-  set('--ta', C.titleAlign); set('--oa', C.ownAlign);
-  set('--ti', +C.italic ? 'italic' : 'normal'); set('--ob', C.ownWeight);
-  set('--ns', C.nameStyle); set('--as', C.availStyle);
-  set('--vw', C.verseStyle === 'bold' ? 700 : 400); set('--vs', C.verseStyle === 'italic' ? 'italic' : 'normal');
-  set('--to', C.titleA / 100); set('--oo', C.ownA / 100);
   sheets.forEach(draw);
   measure();
 }
@@ -381,165 +347,63 @@ stage.addEventListener('scroll', () => {
   }
 }, {passive: true});
 
-function build() {
-  const list = [...works];
-  if (C.order === 'shuffle') for (let i = list.length - 1; i > 0; i--) {
+let pool = []; // the artworks not on screen
+function mix(list) {
+  for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]];
   }
+  return list;
+}
+function picture(w) {
+  const img = new Image();
+  img.alt = w.title || ''; img.draggable = false; img.src = src(w, 'w640');
+  return img;
+}
+
+// Trade the artwork on a sheet for one that is waiting
+async function swap(s) {
+  if (s.busy || !pool.length) return;
+  s.busy = true;
+  if (!still.matches) { s.v[3] -= C.press * 4; s.v[0] += C.press * 2; wake(s); }
+  const next = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+  const img = picture(next), old = s.img;
+  try { await img.decode(); } catch { pool.push(next); s.busy = false; return; }
+  img.style.cssText = 'position:absolute;inset:0';
+  old.after(img);
+  await img.animate([{opacity: 0}, {opacity: 1}], {duration: still.matches ? 0 : C.dissolve, easing: 'ease-in-out'}).finished;
+  img.style.cssText = '';
+  old.remove();
+  pool.push(s.art);
+  s.art = next; s.img = img; s.el.setAttribute('aria-label', 'Change artwork: ' + (next.title || ''));
+  s.busy = false;
+}
+
+function build() {
+  const list = mix([...works]), half = Math.ceil(list.length / 2);
+  pool = list.slice(half);
   moving.clear();
-  sheets = list.map(w => {
-    const el = make('div', '', {className: 'item'});
+  sheets = list.slice(0, half).map((w, slot) => {
+    const el = make('div', '', {className: 'item', tabIndex: 0});
     const front = make('div', '', {className: 'face front'});
-    const img = new Image();
-    const rnd = seeded(String(w.id));
+    const img = picture(w);
+    // the sheet keeps its place on the table whatever it shows
+    const rnd = seeded('sheet ' + slot);
     el.style.aspectRatio = w.cover.aspectRatio || .8;
+    el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Change artwork: ' + (w.title || ''));
     const z = 1 + Math.floor((rnd() + 1) * 4); el.style.zIndex = z;
-    img.alt = w.title || ''; img.loading = 'lazy'; img.draggable = false; img.src = src(w, 'w640');
-    front.append(img);
-    const back = make('div', '', {className: 'face back', inert: true}), line = make('div');
-    back.append(make('cite', w.title), line); el.append(front, back);
-    el.tabIndex = 0;
-    let timer;
-    const turn = (on, hold) => {
-      clearTimeout(timer);
-      el.classList.toggle('turned', on); back.inert = !on;
-      el.style.zIndex = on ? 20 : z;
-      const count = () => { clearTimeout(timer); if (on && !hold && C.backTime > 0 && el.classList.contains('turned')) timer = setTimeout(turn, C.backTime * 1000, false); };
-      const run = ++s.run;
-      s.waiting = on && !hold;
-      if (!on) return;
-      const mine = () => sheets.filter(x => x.art === w).forEach(label);
-      const request = fetchOwner(w);
-      mine();
-      if (hold) return void request.then(mine);
-      // the dots stay for the turn plus a moment, even when Verse has already answered
-      Promise.all([request, wait((still.matches ? 0 : C.flipTime) + C.dotsTime)]).then(() => {
-        if (run !== s.run) return;
-        s.waiting = false; mine();
-        s.line.animate([{opacity: 0}, {opacity: C.ownA / 100}], {duration: 500, easing: 'ease-in'});
-        count();
-      });
-    };
-    el.onclick = e => { if (!e.target.closest('a,button')) turn(!el.classList.contains('turned')); };
-    el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); } };
-    const s = {el, art: w, line, turn, run: 0, waiting: false, front, casts: [], z, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
+    img.loading = 'lazy';
+    front.append(img); el.append(front);
+    const s = {el, art: w, img, front, casts: [], busy: false, z, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
     const raise = on => { if (still.matches) return; s.up = on ? C.lift : 0; wake(s); };
     el.onpointerenter = () => raise(true);
     el.onpointerleave = el.onpointercancel = () => raise(false);
+    el.onclick = () => swap(s);
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swap(s); } };
     return s;
   });
   grid.replaceChildren(...sheets.map(s => s.el));
   sheets.forEach(draw);
-  sheets.forEach(label);
   measure();
-}
-
-// Who holds each work
-const owners = new Map(); // artwork id -> editions
-let ownerSample = 'Not loaded yet';
-const short = a => a.slice(0, 5) + '…' + a.slice(-4);
-// Verse gives some collectors their wallet address as username: recognise it by its shape
-function isWallet(n) {
-  return /^0x[0-9a-fA-F]{40}$/.test(n)                              // Ethereum and Base
-    || /^(tz[1-4]|KT1)[1-9A-HJ-NP-Za-km-z]{33}$/.test(n)             // Tezos
-    || /^bc1[0-9a-z]{25,87}$/i.test(n)                               // Bitcoin
-    || /^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(n) && /\d.*\d/.test(n)
-    || /^(?=.*\d)[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(n);              // Solana
-}
-const tidy = n => isWallet(n) ? short(n) : n;
-let me = null; // the artist's own Verse account
-// The item's own page (chain / contract / token); the series artwork page until a token exists
-function artworkUrl(w) {
-  const all = owners.get(w.id) || [];
-  const e = all.find(x => x.tokenId && x.contractInfo?.contractAddress && !isMine(x)) || all.find(x => x.tokenId && x.contractInfo?.contractAddress);
-  return e ? `https://verse.works/items/${String(e.contractInfo.chain).toLowerCase()}/${e.contractInfo.contractAddress}/${e.tokenId}`
-    : `https://verse.works/artworks/${encodeURIComponent(String(w.id))}`;
-}
-function isMine(e) {
-  const o = e.owner, u = o?.owner, wallet = o?.blockchainAddress?.address?.toLowerCase();
-  if (u) return u.username === C.artist || (!!me && u.id === me.id);
-  return !!wallet && !!me?.linkedWallets?.some(w => w.address.toLowerCase() === wallet);
-}
-function ownerName(e) {
-  const u = e.owner.owner, b = e.owner.blockchainAddress;
-  if (u) {
-    const w = u.linkedWallets?.find(x => x.network === 'Ethereum') || u.linkedWallets?.[0];
-    return tidy(u.username || (w ? w.address : ''));
-  }
-  return b?.address ? b.ensName || short(b.address) : '';
-}
-
-// The wallet holding your own work: the one typed in settings, else the one Verse reports
-function myWallet(editions) {
-  if (C.wallet) return C.wallet.trim();
-  for (const e of editions) {
-    const linked = e.owner.owner?.linkedWallets?.length ? e.owner.owner.linkedWallets : me?.linkedWallets;
-    const found = e.owner.blockchainAddress?.address || linked?.find(x => x.network === 'Ethereum')?.address;
-    if (found) return found;
-  }
-  return '';
-}
-function dots() {
-  const d = make('span', '', {className: 'dots', role: 'status', ariaLabel: 'Loading'});
-  d.append(make('i', '.'), make('i', '.'), make('i', '.'));
-  return d;
-}
-function label(s) {
-  const id = s.art.id, editions = owners.get(id);
-  const link = (...content) => {
-    const a = make('a', '', {href: artworkUrl(s.art), target: '_blank', rel: 'noopener noreferrer'});
-    a.append(...content);
-    return a;
-  };
-  if (!editions || s.waiting) {
-    if (failed.has(id) && !s.waiting) s.line.replaceChildren(link('Could not reach Verse'));
-    else if (!s.line.querySelector('.dots')) s.line.replaceChildren(dots()); // leave a running animation alone
-    return;
-  }
-  const collected = editions.filter(e => !isMine(e));
-  const names = [...new Set(collected.map(ownerName).filter(Boolean))];
-  if (!collected.length) {
-    if (editions.length && C.showSelf === 'name') {
-      const wallet = myWallet(editions);
-      s.line.replaceChildren(...(wallet ? ['Owned by ', make('b', short(wallet))] : ['Owned']));
-    }
-    else s.line.replaceChildren(link('Available on ', make('span', 'Verse', {className: 'verse'})));
-    return;
-  }
-  if (!names.length) { s.line.replaceChildren('Owned'); return; }
-  const shown = names.slice(0, 2).flatMap((n, i) => i ? [', ', make('b', n)] : [make('b', n)]);
-  s.line.replaceChildren('Owned by ', ...shown, names.length > 2 ? ` +${names.length - 2}` : '');
-}
-
-const pending = new Map(), failed = new Set();
-let artist;
-function fetchOwner(w) {
-  if (owners.has(w.id)) return Promise.resolve();
-  if (!pending.has(w.id)) pending.set(w.id, (async () => {
-    failed.delete(w.id);
-    artist ??= gql(`query($n: String!) { userByUsername(username: $n) { id linkedWallets { address } } }`, {n: C.artist})
-      .then(d => d.userByUsername).catch(() => null);
-    me = await artist;
-    const d = await gql(`query($a: [ID!]) {
-      assetsPage(filter: {artworkIds: $a, assetType: EDITION}, first: 100) { nodes { asset { ... on Edition {
-        status tokenId contractInfo { chain contractAddress }
-        owner { ... on UserEditionOwner { owner { id username linkedWallets { address network } } }
-          ... on BlockchainAddressEditionOwner { blockchainAddress { address ensName } } } } } } } }`, {a: [w.id]});
-    ownerSample = JSON.stringify(d.assetsPage.nodes, null, 2);
-    owners.set(w.id, d.assetsPage.nodes.map(n => n.asset).filter(e => e?.owner && e.status !== 'NOT_MINTED' && e.status !== 'BURNED'));
-  })().catch(e => { failed.add(w.id); ownerSample = e.message; }).finally(() => pending.delete(w.id)));
-  return pending.get(w.id);
-}
-
-async function loadOwners() {
-  for (const w of works) {
-    await fetchOwner(w);
-    sheets.filter(s => s.art.id === w.id).forEach(label);
-  }
-  if (params.has('admin')) {
-    const held = works.filter(w => (owners.get(w.id) || []).some(e => !isMine(e))).length;
-    msg.textContent += ` · owned ${held}/${works.length}` + (failed.size ? ` · ${failed.size} failed` : '');
-  }
 }
 
 const make = (tag, text, props) => Object.assign(document.createElement(tag), {textContent: text || ''}, props);
@@ -583,30 +447,9 @@ function admin() {
     const el = document.createElement('select');
     el.append(...options.map(([value, text]) => make('option', text, {value})));
     field(name, help, el, C[key]);
-    el.onchange = () => { C[key] = el.value; apply(); if (key === 'order') { build(); stage.scrollTop = 0; } };
+    el.onchange = () => { C[key] = el.value; apply(); };
   };
   select('glowColor', 'Glow colour', 'Automatic follows the lights', [['auto','Automatic'],['#000','Black'],['#fff','White']]);
-  const sides = [['left','Left'],['center','Centre'],['right','Right']], onOff = [['1','On'],['0','Off']];
-  select('titleAlign', 'Title alignment', 'Back of card', sides);
-  select('italic', 'Title in italic', 'Back of card', onOff);
-  select('ownAlign', 'Owned / available alignment', 'Back of card', sides);
-  const slant = [['normal','Regular'],['italic','Italic']];
-  select('nameStyle', 'Collector name style', 'Name or wallet. Weight has its own boldness knob', slant);
-  select('availStyle', 'Available on Verse style', 'The whole line', slant);
-  select('verseStyle', 'The word Verse', 'Inside that line', [['regular','Regular'],['bold','Bold'],['italic','Italic']]);
-  select('showSelf', 'Works you still hold', 'What their back says', [['available','Available on Verse'],['name','Owned by your wallet']]);
-  $('#panel').lastChild.querySelector('select').addEventListener('change', () => sheets.forEach(label));
-  const own = input('text');
-  field('Your wallet', 'Only if the address shown is wrong or missing', own, C.wallet);
-  own.onchange = () => { C.wallet = own.value; sheets.forEach(label); };
-  const preview = make('select');
-  preview.append(make('option', 'Images', {value: ''}), make('option', 'Text', {value: '1'}));
-  field('Preview', 'Show every text while adjusting', preview, '');
-  preview.onchange = () => sheets.forEach(s => s.turn(!!preview.value, true));
-  const check = make('button', 'Show owner data from Verse'), raw = make('pre');
-  raw.style.cssText = 'white-space:pre-wrap;font-size:10px;user-select:text;-webkit-user-select:text';
-  check.onclick = () => raw.textContent = ownerSample;
-  panel.append(check, raw);
   panel.append(make('h3', 'Background'));
   for (const [key, name] of [['bgLight','Light mode'], ['bgDark','Dark mode']]) {
     const el = document.createElement('select');
@@ -630,7 +473,6 @@ function admin() {
     el.oninput = () => { C[key] = out.textContent = +el.value; paint(); };
   }
   panel.append(make('h3', 'Content'));
-  select('order', 'Order', 'How visitors see the sheets', [['order','In order'],['shuffle','Shuffle']]);
   for (const [key, name, help] of [['font','Font','Leave empty to follow index.html']]) {
     const el = input('text');
     field(name, help, el, C[key]);
