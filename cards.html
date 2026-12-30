@@ -72,7 +72,7 @@
 const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
-  back: 5, flipTime: 900, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
+  back: 5, flipTime: 900, dotsTime: 1200, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
   textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', ownWeight: 500, nameStyle: 'normal', availStyle: 'normal', verseStyle: 'regular', wallet: '', titleA: 75, ownA: 100,  showSelf: 'name', font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000',
   stripeOn: 1, stripeSize: 60, stripeOpacity: 100, stripePos: 0, stripeLight: 'white', stripeDark: 'black'};
@@ -97,6 +97,7 @@ const KNOBS = [ // [key, name, help, min, max, step]
   ['fade','Image fade','How far the image fades into white or black, %',0,100,1],
   ['titlePct','Title size','% of the card width',3,20,.5],
   ['ownPct','Owned / available size','% of the card width',3,20,.5],
+  ['dotsTime','Dots time','How long the … shows before the owner fades in, ms',0,4000,100],
   ['ownWeight','Collector boldness','Name or wallet only, 100 thin, 900 black',100,900,50],
   ['titleA','Title opacity','%',0,100,1],
   ['ownA','Owner opacity','Owned by and Available on Verse, %',0,100,1],
@@ -212,7 +213,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v29 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v30 · ${works.length} works, ${ids.size} series` : '';
   build();
   loadOwners();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
@@ -404,16 +405,24 @@ function build() {
       el.classList.toggle('turned', on); back.inert = !on;
       el.style.zIndex = on ? 20 : z;
       const count = () => { clearTimeout(timer); if (on && !hold && C.backTime > 0 && el.classList.contains('turned')) timer = setTimeout(turn, C.backTime * 1000, false); };
+      const run = ++s.run;
+      s.waiting = on && !hold;
       if (!on) return;
-      if (owners.has(w.id)) return count();
       const mine = () => sheets.filter(x => x.art === w).forEach(label);
       const request = fetchOwner(w);
       mine();
-      request.then(() => { mine(); count(); });
+      if (hold) return void request.then(mine);
+      // the dots stay for the turn plus a moment, even when Verse has already answered
+      Promise.all([request, wait((still.matches ? 0 : C.flipTime) + C.dotsTime)]).then(() => {
+        if (run !== s.run) return;
+        s.waiting = false; mine();
+        s.line.animate([{opacity: 0}, {opacity: C.ownA / 100}], {duration: 500, easing: 'ease-in'});
+        count();
+      });
     };
     el.onclick = e => { if (!e.target.closest('a,button')) turn(!el.classList.contains('turned')); };
     el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); } };
-    const s = {el, art: w, line, turn, front, casts: [], z, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
+    const s = {el, art: w, line, turn, run: 0, waiting: false, front, casts: [], z, r: rnd(), dx: rnd(), dy: rnd(), p: [0, 0, 0, 0], v: [0, 0, 0, 0], up: 0, cx: 0, cy: 0};
     const raise = on => { if (still.matches) return; s.up = on ? C.lift : 0; wake(s); };
     el.onpointerenter = () => raise(true);
     el.onpointerleave = el.onpointercancel = () => raise(false);
@@ -482,8 +491,9 @@ function label(s) {
     a.append(...content);
     return a;
   };
-  if (!editions) {
-    s.line.replaceChildren(failed.has(id) ? link('Could not reach Verse') : dots());
+  if (!editions || s.waiting) {
+    if (failed.has(id) && !s.waiting) s.line.replaceChildren(link('Could not reach Verse'));
+    else if (!s.line.querySelector('.dots')) s.line.replaceChildren(dots()); // leave a running animation alone
     return;
   }
   const collected = editions.filter(e => !isMine(e));
