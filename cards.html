@@ -26,7 +26,10 @@
   .turned .back{opacity:1;filter:none;pointer-events:auto}
   .back cite{font-size:calc(var(--ts)*1cqw);font-style:var(--ti);text-align:var(--ta);margin-bottom:6cqw;font-weight:400;opacity:var(--to)}
   .back div{font-weight:400;opacity:var(--oo);font-size:calc(var(--os)*1cqw);text-align:var(--oa)}
-  .back b{font-weight:var(--ob)}
+  .back b{font-weight:var(--ob);font-style:var(--ns)}
+  .back div a{font-style:var(--as)}
+  .back .verse{font-weight:var(--vw);font-style:var(--vs)}
+  .back .arrow{font-family:-apple-system,'Segoe UI Symbol',Arial,sans-serif;font-style:normal}
   .back a{color:inherit}
   @media(prefers-reduced-motion:reduce){.front img,.back{transition:none}}
   .pulse{animation:breathe 3.733s cubic-bezier(.37,0,.63,1) infinite}
@@ -68,7 +71,7 @@ const C = {artist: 'demmagucian',
   series: 'study-for-self-portrait-with-tortoiseshell-glasses-and-hawaiian-shirt-2026-by-demma-gucian',
   order: 'order', tilt: 4, scatter: 7, overlap: 10, shadow: 30, wind: 40, reach: 200, lift: 12, settle: 40, flutter: 25, press: 40,
   back: 5, flipTime: 900, edge: 1, glow: 18, glowA: 35, glowColor: 'auto',
-  textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', ownWeight: 500, wallet: '', titleA: 75, ownA: 100,  showSelf: 'name', font: '', minW: 135, maxW: 170, gap: 14,
+  textSize: 12, textX: 50, textY: 50, textW: 90, backTime: 5, fade: 90, titlePct: 8, titleAlign: 'left', italic: 1, ownPct: 6.5, ownAlign: 'left', ownWeight: 500, nameStyle: 'normal', availStyle: 'normal', verseStyle: 'regular', wallet: '', titleA: 75, ownA: 100,  showSelf: 'name', font: '', minW: 135, maxW: 170, gap: 14,
   lightA: '#f6f4ef', lightB: '#cfcbc2', darkA: '#232220', darkB: '#050505', bgLight: '#ffffff', bgDark: '#000000',
   stripeOn: 1, stripeSize: 60, stripeOpacity: 100, stripePos: 0, stripeLight: 'white', stripeDark: 'black'};
 const KNOBS = [ // [key, name, help, min, max, step]
@@ -207,7 +210,7 @@ async function load() {
     all.push(...list.sort((a, b) => num(a) - num(b)));
   }
   works = all.filter(w => w.cover?.baseUrlTemplate);
-  msg.textContent = params.has('admin') ? note || `v27 · ${works.length} works, ${ids.size} series` : '';
+  msg.textContent = params.has('admin') ? note || `v28 · ${works.length} works, ${ids.size} series` : '';
   build();
   loadOwners();
   // the loading screen stays until the pictures on the first screen have arrived (20 s at most)
@@ -267,6 +270,8 @@ function apply() {
   set('--keep', 1 - C.fade / 100); set('--ts', C.titlePct); set('--os', C.ownPct);
   set('--ta', C.titleAlign); set('--oa', C.ownAlign);
   set('--ti', +C.italic ? 'italic' : 'normal'); set('--ob', C.ownWeight);
+  set('--ns', C.nameStyle); set('--as', C.availStyle);
+  set('--vw', C.verseStyle === 'bold' ? 700 : 400); set('--vs', C.verseStyle === 'italic' ? 'italic' : 'normal');
   set('--to', C.titleA / 100); set('--oo', C.ownA / 100);
   sheets.forEach(draw);
   measure();
@@ -422,8 +427,15 @@ function build() {
 const owners = new Map(); // artwork id -> editions
 let ownerSample = 'Not loaded yet';
 const short = a => a.slice(0, 5) + '…' + a.slice(-4);
-// Verse gives some collectors their wallet address as username
-const tidy = n => /^0x[0-9a-f]{40}$/i.test(n) ? short(n) : n;
+// Verse gives some collectors their wallet address as username: recognise it by its shape
+function isWallet(n) {
+  return /^0x[0-9a-fA-F]{40}$/.test(n)                              // Ethereum and Base
+    || /^(tz[1-4]|KT1)[1-9A-HJ-NP-Za-km-z]{33}$/.test(n)             // Tezos
+    || /^bc1[0-9a-z]{25,87}$/i.test(n)                               // Bitcoin
+    || /^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(n) && /\d.*\d/.test(n)
+    || /^(?=.*\d)[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(n);              // Solana
+}
+const tidy = n => isWallet(n) ? short(n) : n;
 let me = null; // the artist's own Verse account
 // The item's own page (chain / contract / token); the series artwork page until a token exists
 function artworkUrl(w) {
@@ -474,7 +486,7 @@ function label(s) {
       const wallet = myWallet(editions);
       s.line.replaceChildren(...(wallet ? ['Owned by ', make('b', short(wallet))] : ['Owned']));
     }
-    else s.line.replaceChildren(link('Available on Verse \u2197\uFE0E'));
+    else s.line.replaceChildren(link('Available on ', make('span', 'Verse', {className: 'verse'}), '\u00a0', make('span', '\u2197\uFE0E', {className: 'arrow'})));
     return;
   }
   if (!names.length) { s.line.replaceChildren('Owned'); return; }
@@ -561,6 +573,10 @@ function admin() {
   select('titleAlign', 'Title alignment', 'Back of card', sides);
   select('italic', 'Title in italic', 'Back of card', onOff);
   select('ownAlign', 'Owned / available alignment', 'Back of card', sides);
+  const slant = [['normal','Regular'],['italic','Italic']];
+  select('nameStyle', 'Collector name style', 'Name or wallet. Weight has its own boldness knob', slant);
+  select('availStyle', 'Available on Verse style', 'The whole line', slant);
+  select('verseStyle', 'The word Verse', 'Inside that line', [['regular','Regular'],['bold','Bold'],['italic','Italic']]);
   select('showSelf', 'Works you still hold', 'What their back says', [['available','Available on Verse'],['name','Owned by your wallet']]);
   $('#panel').lastChild.querySelector('select').addEventListener('change', () => sheets.forEach(label));
   const own = input('text');
