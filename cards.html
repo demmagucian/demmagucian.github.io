@@ -432,7 +432,7 @@ function build() {
 // Who holds each work
 const owners = new Map(); // artwork id -> editions
 let ownerSample = 'Not loaded yet';
-const short = a => a.slice(0, 5) + 'xxx' + a.slice(-4);
+const short = a => a.slice(0, 5) + '...' + a.slice(-4);
 let me = null; // the artist's own Verse account
 // The item's own page (chain / contract / token); the series artwork page until a token exists
 function artworkUrl(w) {
