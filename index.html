@@ -298,7 +298,6 @@
       <a href="#portraits" data-section="portraits"><span class="t">Artworks</span></a>
       <a href="#writing" data-section="writing"><span class="t">Writing</span></a>
       <a href="#process" data-section="process"><span class="t">Studio</span></a>
-      <a href="https://verse.works/demmagucian" target="_blank" rel="noopener noreferrer"><span class="t">verse</span></a>
       <a href="#me" data-section="me"><span class="t">Me</span></a>
     </nav>
   </div>
@@ -918,7 +917,7 @@ function showSection(section) {   // the picture, room and reflection never chan
   if (!section && mTarget === 1) menuClose();
 }
 document.getElementById('homeLink').addEventListener('click', e => { e.preventDefault(); if (mTarget === 1) closeMinus(); else { showSection(null); nameCapTo(1, 500); } });
-document.querySelectorAll('.main-nav a[data-section]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); showSection(a.dataset.section); }));
+document.querySelectorAll('.main-nav a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); showSection(a.dataset.section); }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') showSection(null); });
 
 /* Scrolling anywhere on the page (wheel, trackpad or finger) scrolls the open item inside the picture box. The page itself never moves. */
